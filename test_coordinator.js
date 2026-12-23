@@ -1,0 +1,33 @@
+// Regression: closing a reply changes only the view, even after a poll/re-render.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const html=fs.readFileSync(__dirname+'/dashboard.html','utf8');
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+new vm.Script(script);
+const code=script.slice(script.indexOf('const coordinatorDrafts='),script.indexOf('function drawMap()'));
+const elements=new Map();
+const $=id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',hidden:false,attrs:{},setAttribute(k,v){this.attrs[k]=v;}});return elements.get(id);};
+let buttons=[];
+const document={querySelectorAll(){buttons=[...$('coordinatorPanel').innerHTML.matchAll(/data-reply-toggle="(\d+)"/g)].map(m=>({dataset:{replyToggle:m[1]},attrs:{},setAttribute(k,v){this.attrs[k]=v;}}));return buttons;}};
+const context=vm.createContext({$,document,conversations:()=>[],conversationId:'',mode:'real',connected:true,fmt:t=>String(t),esc:s=>String(s)});
+vm.runInContext(code,context);
+const reply={project:'demo',session:'a',request_id:'one',conversation:'Conversa fictícia',projectName:'Projeto demo',created:1,replied:2,message:'Pergunta fictícia',response:'Resposta fictícia'};
+const other={...reply,session:'b',response:'Outra resposta'};
+const waiting={...reply,request_id:'two',response:null};
+context.renderCoordinator([reply,other,waiting]);
+assert.equal(buttons.length,2);
+assert.match($('coordinatorPanel').innerHTML,/Fechar resposta/);
+buttons[0].onclick();
+assert.equal($('coord-reply-body-0').hidden,true);
+assert.equal(buttons[0].textContent,'Ver resposta');
+assert.equal(buttons[0].attrs['aria-expanded'],'false');
+assert.equal($('coord-reply-body-1').hidden,false);
+context.renderCoordinator([waiting,other,reply]); // same request, changed position
+assert.match($('coordinatorPanel').innerHTML,/data-reply-toggle="2" aria-expanded="false"/);
+assert.match($('coordinatorPanel').innerHTML,/data-reply-toggle="1" aria-expanded="true"/);
+buttons[1].onclick();
+assert.equal($('coord-reply-body-2').hidden,false);
+assert.equal(buttons[1].textContent,'Fechar resposta');
+assert.equal(reply.response,'Resposta fictícia');
+console.log('Coordinator regression: close/reopen, scoped identity, refresh and preserved response passed.');

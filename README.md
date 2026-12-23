@@ -1,6 +1,6 @@
 # Mission Control
 
-**Central de acompanhamento de agentes para Claude Desktop | v1.5.1**
+**Central de acompanhamento de agentes para Claude Desktop | v1.5.2**
 
 Um painel local para acompanhar escritórios de agentes, projetos e conversas, registrar decisões de aprovação, consultar coordenadores e receber avisos de atividade. Inclui dashboard, escritório virtual, mapa de delegações, Kanban e uma janela independente do navegador.
 
@@ -8,7 +8,7 @@ Um painel local para acompanhar escritórios de agentes, projetos e conversas, r
 
 1. Instale o [Claude Desktop](https://claude.com/download) e abra-o ao menos uma vez.
 2. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/) e confirme que `python` ou `py` funciona no terminal.
-3. Baixe o arquivo [Instalar-Mission-Control-v1.5.1.bat](installers/Instalar-Mission-Control-v1.5.1.bat) (no GitHub, use a opção de baixar o arquivo).
+3. Baixe o arquivo [Instalar-Mission-Control-v1.5.2.bat](installers/Instalar-Mission-Control-v1.5.2.bat) (no GitHub, use a opção de baixar o arquivo).
 4. Feche completamente o Claude Desktop, inclusive na bandeja do Windows.
 5. Execute o BAT e confirme a extração dos arquivos e o registro do servidor MCP.
 6. Caso use Claude Code local, informe a pasta do projeto quando solicitado. Para agentes na nuvem, pressione Enter para pular essa etapa.
@@ -36,7 +36,7 @@ Envie o seguinte prompt **em cada conversa que deseja monitorar**:
 
 Para uma decisão, use a seção **Perguntas e decisões** do painel, escolha Aprovar, Recusar ou Responder e confirme. A seção abre na aba **Pendentes**. Após confirmar, a pergunta sai da fila e passa para a aba **Histórico**, onde é possível consultar a pergunta, a decisão, a resposta, a data e a confirmação de recebimento pelo coordenador. Ambas as abas respeitam os filtros de projeto e conversa. A decisão fica registrada localmente; o coordenador deve consultar a resposta antes de executar qualquer ação.
 
-Para uma consulta, selecione a conversa e escreva em **Consultar coordenador**. A resposta será exibida quando o coordenador usar a ferramenta correspondente.
+Para uma consulta, selecione a conversa e escreva em **Consultar coordenador**. A resposta será exibida quando o coordenador usar a ferramenta correspondente. Use **Fechar resposta** para recolher o texto e **Ver resposta** para reabri-lo; a consulta e a resposta continuam armazenadas.
 
 ## Claude Code (local)
 
