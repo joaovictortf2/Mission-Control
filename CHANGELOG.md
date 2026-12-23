@@ -2,6 +2,11 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## v1.6.1
+- Permite atualizar registro MCP existente do Claude, com consentimento e backup.
+- Copia a base anterior para uma instalação vazia, se autorizado, sem apagar a original.
+- Não sobrescreve bases que já possuem dados nem substitui outros MCPs.
+
 ## v1.6.0
 - Central independente com atalho próprio e abertura opcional ao iniciar o Windows.
 - Janela nativa opcional via pywebview, com alternativa em modo aplicativo do navegador.

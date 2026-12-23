@@ -1,13 +1,13 @@
 # Mission Control
 
-**Central independente de agentes | v1.6.0**
+**Central independente de agentes | v1.6.1**
 
 Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefas e decisões em uma única janela, sem precisar manter Claude ou ChatGPT aberto.
 
 ## Instalação rápida (Windows)
 
 1. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/).
-2. Baixe [Instalar-Mission-Control-v1.6.0.bat](installers/Instalar-Mission-Control-v1.6.0.bat) usando a opção de download do GitHub.
+2. Baixe [Instalar-Mission-Control-v1.6.1.bat](installers/Instalar-Mission-Control-v1.6.1.bat) usando a opção de download do GitHub.
 3. Feche o Mission Control anterior. Se for configurar Claude ou Codex, feche também as sessões dessas plataformas.
 4. Execute o BAT e confirme a extração. O banco existente na pasta de instalação não é substituído.
 5. Escolha se deseja instalar o componente opcional pywebview (requer internet e WebView2). Sem ele, a central abre em uma janela de aplicativo do Edge/Chrome sem abas.
@@ -15,7 +15,7 @@ Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefa
 7. Selecione apenas as integrações desejadas: Claude Desktop, Codex CLI local e/ou hooks do Claude Code.
 8. Abra pelo atalho **Mission Control** ou por `Abrir-Mission-Control.bat`. Não precisa abrir nenhuma IA.
 
-O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.6.0.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
+O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.6.1.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
 
 ## Plataformas
 
@@ -28,9 +28,13 @@ O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem insta
 
 O filtro de plataforma atua sobre agentes, conversas, tarefas, perguntas e atividades. Use o mesmo identificador de projeto para reunir conversas de diferentes plataformas e um ID de sessão exclusivo para cada conversa. Registros anteriores são identificados como Claude por compatibilidade.
 
+### Atualizar um registro existente do Claude Desktop
+
+Feche completamente o Claude, o Mission Control e sessões de agentes. Se houver um MCP `mission-control` anterior, o instalador mostra os caminhos e pede autorização antes de atualizar. O JSON recebe backup e os outros MCPs e campos adicionais são preservados. Se o banco anterior tiver dados e o novo estiver vazio, é possível copiar a base com verificação SQLite, sem alterar o original. Se as duas bases contiverem dados, não há mesclagem automática: confirme manter a base nova ou cancele para preservar o registro antigo. Se precisar reparar somente o registro, execute `python instalar.py --desktop` na pasta do programa, com `--config CAMINHO` se houver mais de uma configuração.
+
 ### Codex
 
-A opção do instalador usa `codex mcp add` para registrar o servidor local sem alterar outras entradas. Requer o CLI disponível no PATH. Se já houver uma entrada diferente com o mesmo nome, o instalador não a substitui. Reinicie o Codex após registrar. Para ativar posteriormente, execute `python instalar.py --codex` na pasta do programa. Envie o prompt de coordenador abaixo ao iniciar cada conversa. O relato ocorre quando o agente usa as ferramentas MCP, não captura automática de todas as conversas.
+A opção do instalador usa `codex mcp add` para registrar o servidor local sem alterar outras entradas. Requer o CLI disponível no PATH. Se já houver uma entrada diferente com o mesmo nome no Codex, o instalador não a substitui. Reinicie o Codex após registrar. Para ativar posteriormente, execute `python instalar.py --codex` na pasta do programa. Envie o prompt de coordenador abaixo ao iniciar cada conversa. O relato ocorre quando o agente usa as ferramentas MCP, não captura automática de todas as conversas.
 
 ### ChatGPT na web
 

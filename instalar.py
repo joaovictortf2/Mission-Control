@@ -1,5 +1,6 @@
 """Instala manualmente, com backup, sem apagar configurações existentes."""
-import argparse, json, pathlib, os, sys, datetime, shutil, subprocess
+import argparse, json, pathlib, os, sys, datetime, shutil, subprocess, sqlite3, tempfile
+from contextlib import closing
 BASE=pathlib.Path(__file__).resolve().parent
 EVENTS=['SessionStart','SessionEnd','UserPromptSubmit','SubagentStart','SubagentStop','PreToolUse','PostToolUse','PostToolUseFailure','Stop','StopFailure','PermissionRequest','PermissionDenied','TeammateIdle','TaskCreated','TaskCompleted']
 def read(path):
@@ -40,13 +41,77 @@ def locate(explicit=None):
     print('Mais de uma pasta possivel:')
     for p in existing or candidates:print('  ',p)
     raise ValueError('Selecione a configuracao do aplicativo com --config "CAMINHO_COMPLETO". Nenhum arquivo foi alterado.')
+def database_has_records(path):
+    if not path.is_file():return False
+    uri=path.resolve().as_uri()+'?mode=ro'
+    with closing(sqlite3.connect(uri,uri=True,timeout=5)) as db:
+        names=[r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+        return any(db.execute('SELECT 1 FROM "'+name.replace('"','""')+'" LIMIT 1').fetchone() for name in names)
+
+def migrate_database(old_script,new_script):
+    old=old_script.parent/'mission-control.sqlite3'
+    new=new_script.parent/'mission-control.sqlite3'
+    if old.resolve()==new.resolve() or not old.is_file():return True
+    if not database_has_records(old):return True
+    print('Base anterior:',old)
+    print('Base da central:',new)
+    if database_has_records(new):
+        print('As duas bases contem dados. Nao sera feita uma mesclagem automatica.')
+        print('Se continuar, a central exibira a base nova; a anterior permanecera intacta no caminho acima.')
+        return input('Manter a base nova e trocar somente o registro MCP? [S/N]: ').strip().lower()=='s'
+    print('A base nova esta vazia. Uma copia da base anterior pode ser usada na central.')
+    if input('Copiar a base anterior, mantendo o arquivo original? [S/N]: ').strip().lower()!='s':
+        print('Migracao cancelada; nenhuma configuracao MCP foi alterada.')
+        return False
+    # Snapshot SQLite includes committed data even if the source has a WAL.
+    new.parent.mkdir(parents=True,exist_ok=True)
+    fd,temp_name=tempfile.mkstemp(prefix='.mc-migration-',suffix='.sqlite3',dir=new.parent)
+    os.close(fd)
+    temp=pathlib.Path(temp_name)
+    try:
+        with closing(sqlite3.connect(old.resolve().as_uri()+'?mode=ro',uri=True,timeout=5)) as src, closing(sqlite3.connect(temp)) as dst:
+            src.backup(dst)
+            if dst.execute('PRAGMA quick_check').fetchone()[0]!='ok':raise ValueError('A copia da base nao passou na verificacao.')
+        if database_has_records(new) or any(pathlib.Path(str(new)+suffix).exists() for suffix in ('-wal','-shm','-journal')):
+            raise ValueError('A base nova recebeu dados ou esta aberta. Feche a central e tente novamente.')
+        if new.is_file():
+            backup=new.with_name(new.name+'.'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.bak')
+            shutil.copy2(new,backup);print('Backup da base vazia:',backup)
+        os.replace(temp,new)
+        print('Base anterior copiada. Original preservado:',old)
+        return True
+    finally:
+        if temp.exists():temp.unlink()
+
 def desktop(explicit=None):
     path=locate(explicit);config=read(path)
-    entry={'command':sys.executable,'args':[str(BASE/'server.py')]}
+    script=(BASE/'server.py').resolve()
+    entry={'command':sys.executable,'args':[str(script)]}
     servers=config.setdefault('mcpServers',{})
-    if 'mission-control' in servers and servers['mission-control']!=entry: raise ValueError('Já existe um MCP com este nome. Revise a configuração manualmente.')
-    if servers.get('mission-control')==entry: print('Integração já configurada.');return
+    if not isinstance(servers,dict):raise ValueError('mcpServers nao e um objeto JSON.')
+    if 'mission-control' in servers:
+        previous=servers['mission-control']
+        if not isinstance(previous,dict):raise ValueError('Registro anterior invalido; nenhuma alteracao realizada.')
+        args=previous.get('args')
+        if not isinstance(args,list) or not args or not isinstance(args[0],str):
+            raise ValueError('Registro anterior nao reconhecido. Revise manualmente; nenhuma alteracao realizada.')
+        old_script=pathlib.Path(args[0]).expanduser()
+        if not old_script.is_absolute() or old_script.name.lower()!='server.py' or args[1:] not in ([],['--platform','claude']):
+            raise ValueError('Registro anterior nao reconhecido como Mission Control. Revise manualmente.')
+        if previous.get('command')==entry['command'] and old_script.resolve()==script and not args[1:]:
+            print('Integracao ja configurada.');return True
+        print('Registro Mission Control ja existente:',old_script)
+        print('Novo servidor:',script)
+        print('Outros MCPs e campos adicionais serao preservados. O JSON recebera backup.')
+        if input('Atualizar o registro Mission Control existente? [S/N]: ').strip().lower()!='s':
+            print('Registro anterior mantido.');return False
+        try:
+            if not migrate_database(old_script,script):return False
+        except sqlite3.Error as exc:raise ValueError('Falha ao copiar a base SQLite: '+str(exc)) from exc
+        entry=dict(previous,**entry)
     servers['mission-control']=entry;write(path,config)
+    return True
+
 def codex():
     # Use the CLI instead of rewriting config.toml and losing user settings.
     executable=shutil.which('codex.exe') or shutil.which('codex.cmd') or shutil.which('codex')
@@ -87,7 +152,7 @@ if __name__=='__main__':
             print('Configuracoes encontradas:')
             for candidate in desktop_candidates():print(candidate, '(arquivo existente)' if candidate.exists() else '(pasta existente)')
             print('Nenhum arquivo alterado.')
-        if a.desktop:desktop(a.config)
+        if a.desktop and not desktop(a.config):sys.exit(1)
         if a.codex:codex()
         if a.projeto:project(a.projeto)
         print('Finalize completamente e reabra o Claude Desktop; reabra as sessões do Claude Code.')

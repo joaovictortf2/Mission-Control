@@ -80,7 +80,7 @@ def configure_native():
         print('Componente nativo indisponivel. A central usara a janela de aplicativo do navegador.')
 
 def main():
-    print('\nMISSION CONTROL v1.6.0 | Central independente')
+    print('\nMISSION CONTROL v1.6.1 | Central independente')
     print('Arquivos do programa: '+str(pathlib.Path(__file__).resolve().parent))
     print('A central funciona sem Claude ou Codex. Integracoes sao opcionais.')
     print('A base local e configuracoes anteriores sao preservadas.')
@@ -90,12 +90,12 @@ def main():
     startup=input('Abrir Mission Control ao iniciar o Windows? [S/N] (Enter mantem): ').strip().lower()
     if startup in ('s','n'):configure_startup(startup=='s')
     if input('Conectar Claude Desktop? [S/N]: ').strip().lower()=='s':
-        if input('Confirma que fechou completamente o Claude Desktop? [S/N]: ').strip().lower()=='s':
+        if input('Confirma que fechou o Claude Desktop, Mission Control e as sessoes de agentes? [S/N]: ').strip().lower()=='s':
             try:
                 config=select_config()
                 if config and input('Registrar Mission Control em '+str(config)+'? [S/N]: ').strip().lower()=='s':
-                    instalar.desktop(str(config))
-                    print('Claude registrado.')
+                    if instalar.desktop(str(config)):print('Claude registrado.')
+                    else:print('Registro Claude mantido sem alteracoes.')
             except (OSError,ValueError,TypeError) as exc:print('Claude nao configurado:',exc)
         else:print('Integracao Claude pulada; feche o Claude antes de configurar.')
     if input('Conectar Codex local (CLI)? [S/N]: ').strip().lower()=='s':

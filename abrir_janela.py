@@ -7,7 +7,7 @@ STATE=ROOT/'window-state.json'
 AUTO_OPEN=ROOT/'auto-open.flag'
 BROWSER_PROFILE=ROOT/'browser-profile'
 IDLE_TIMEOUT=900
-WINDOW_VERSION='1.6.0'
+WINDOW_VERSION='1.6.1'
 ALLOWED={
     'consultar_progresso':lambda a:server.snapshot(),
     'importar_escritorio':server.import_office,
