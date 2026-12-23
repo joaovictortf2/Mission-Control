@@ -2,6 +2,11 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## v1.5.4
+- Mesas do escritório virtual exibem a atividade real em vez do status genérico de execução.
+- Perguntas pendentes por agente, projeto e conversa ganham prioridade visual; agentes livres aparecem como ociosos.
+- Textos longos quebram linhas e atividades desatualizadas não são apresentadas como atuais.
+
 ## v1.5.3
 - Fechar resposta dispensa toda a consulta respondida da central de forma persistente, sem apagar o registro original.
 - Abertura automática opcional com Claude Desktop via monitor independente no Windows.

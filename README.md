@@ -1,6 +1,6 @@
 # Mission Control
 
-**Central de acompanhamento de agentes para Claude Desktop | v1.5.3**
+**Central de acompanhamento de agentes para Claude Desktop | v1.5.4**
 
 Um painel local para acompanhar escritórios de agentes, projetos e conversas, registrar decisões de aprovação, consultar coordenadores e receber avisos de atividade. Inclui dashboard, escritório virtual, mapa de delegações, Kanban e uma janela independente do navegador.
 
@@ -8,7 +8,7 @@ Um painel local para acompanhar escritórios de agentes, projetos e conversas, r
 
 1. Instale o [Claude Desktop](https://claude.com/download) e abra-o ao menos uma vez.
 2. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/) e confirme que `python` ou `py` funciona no terminal.
-3. Baixe o arquivo [Instalar-Mission-Control-v1.5.3.bat](installers/Instalar-Mission-Control-v1.5.3.bat) (no GitHub, use a opção de baixar o arquivo).
+3. Baixe o arquivo [Instalar-Mission-Control-v1.5.4.bat](installers/Instalar-Mission-Control-v1.5.4.bat) (no GitHub, use a opção de baixar o arquivo).
 4. Feche completamente o Claude Desktop, inclusive na bandeja do Windows.
 5. Execute o BAT e confirme a extração dos arquivos e o registro do servidor MCP.
 6. Caso use Claude Code local, informe a pasta do projeto quando solicitado. Para agentes na nuvem, pressione Enter para pular essa etapa.
@@ -27,7 +27,7 @@ O BAT contém os arquivos necessários. Não requer instalação de dependência
 
   > Abra o Mission Control utilizando a ferramenta MCP abrir_mission_control.
 
-O painel consulta o banco de dados local a cada cinco segundos enquanto aberto. Selecione uma conversa para isolar agentes, tarefas, perguntas e delegações. Selecione **Todos os projetos / Todas as conversas** para obter a visão consolidada.
+O painel consulta o banco de dados local a cada cinco segundos enquanto aberto. No escritório virtual, cada mesa exibe a atividade atual, a indicação **Aguardando resposta** se houver pergunta pendente daquele agente, ou **Ocioso** quando aguarda trabalho. Agentes sem atualização permanecem identificados como tal, sem supor que estão trabalhando. Selecione uma conversa para isolar agentes, tarefas, perguntas e delegações. Selecione **Todos os projetos / Todas as conversas** para obter a visão consolidada.
 
 ## Configurar os agentes da nuvem (Cowork)
 
