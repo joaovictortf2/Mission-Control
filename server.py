@@ -25,7 +25,7 @@ def hook(raw):
     name = raw.get('hook_event_name','')
     session = short(raw.get('session_id') or 'unknown', 100)
     agent = short(raw.get('agent_id') or session, 100)
-    evt = {'project':short(raw.get('cwd') or 'Projeto local', 500),'session':session,'agent':agent,'name':short(raw.get('agent_type') or raw.get('teammate_name') or ('Orquestrador' if agent==session else '')), 'kind':name}
+    evt = {'project':short(raw.get('cwd') or 'Projeto local', 500),'session':session,'agent':agent,'name':short(raw.get('agent_type') or raw.get('teammate_name') or ('Orquestrador' if agent==session else '')), 'kind':name,'source':'hook'}
     tool = short(raw.get('tool_name'), 80)
     labels = {'SessionStart':'Sessão iniciada','SessionEnd':'Sessão encerrada','SubagentStart':'Subagente iniciado','SubagentStop':'Subagente encerrou seu turno','Stop':'Turno encerrado','StopFailure':'Falha no turno','Notification':'Notificação do Claude','PermissionRequest':'Aguardando permissão','PermissionDenied':'Permissão negada','TeammateIdle':'Agente ocioso','TaskCreated':'Tarefa criada','TaskCompleted':'Tarefa concluída','UserPromptSubmit':'Novo pedido recebido','PreToolUse':'Executando '+tool,'PostToolUse':'Finalizou '+tool,'PostToolUseFailure':'Falha em '+tool}
     status = {'SessionStart':'idle','SessionEnd':'stopped','SubagentStart':'working','SubagentStop':'done','Stop':'idle','StopFailure':'blocked','PermissionRequest':'blocked','PermissionDenied':'blocked','TeammateIdle':'idle','UserPromptSubmit':'working','PreToolUse':'working','PostToolUse':'working','PostToolUseFailure':'blocked'}
@@ -47,8 +47,18 @@ def snapshot():
         rows=c.execute('SELECT ts,data FROM events ORDER BY id').fetchall()
     for row in rows:
         e=json.loads(row['data']); p=projects.setdefault(e['project'],{'id':e['project'],'name':pathlib.Path(e['project']).name or e['project'],'agents':{},'tasks':{},'events':[],'links':{}})
-        aid=e['session']+':'+e['agent']; a=p['agents'].setdefault(aid,{'id':aid,'name':e.get('name') or e['agent'],'status':'idle','activity':'','updated':row['ts'],'session':e['session']})
+        if e.get('kind')=='office_task':
+            tid=e['session']+':'+e['task']
+            t={'id':tid,'title':e['title'],'status':e['task_status'],'agent':e['session']+':'+e['agent'] if e.get('agent') else ''}
+            if p['tasks'].get(tid)!=t:
+                p['tasks'][tid]=t
+                p['events'].append({'time':row['ts'],'agent':'Tarefas','activity':t['title']+' - '+{'todo':'pendente','working':'em andamento','done':'concluida','blocked':'bloqueada'}[t['status']],'status':t['status']})
+            continue
+        aid=e['session']+':'+e['agent']; prior=p['agents'].get(aid,{})
+        unchanged=e.get('kind')=='office_sync' and prior and all(prior.get(k)==e.get(k) for k in ['name','status','activity'])
+        a=p['agents'].setdefault(aid,{'id':aid,'name':e.get('name') or e['agent'],'status':'idle','activity':'','updated':row['ts'],'session':e['session']})
         if e.get('name'): a['name']=e['name']
+        if e.get('source'): a['source']=e['source']
         if e.get('status'): a['status']=e['status']
         if e.get('activity'): a['activity']=e['activity']
         a['updated']=row['ts']
@@ -60,13 +70,62 @@ def snapshot():
             if e.get('title'): t['title']=e['title']
             if e.get('task_status'): t['status']=e['task_status']
             t['agent']=aid
-        p['events'].append({'time':row['ts'],'agent':a['name'],'activity':e.get('activity','Atualização'),'status':a['status']})
+        if not unchanged: p['events'].append({'time':row['ts'],'agent':a['name'],'activity':e.get('activity','Atualização'),'status':a['status']})
     out=[]
     for p in projects.values():
         for a in p['agents'].values():
             if a['status']=='working' and time.time()-a['updated']>900: a['status']='unknown'
         out.append(dict(p,agents=list(p['agents'].values()),tasks=list(p['tasks'].values()),links=list(p['links'].values()),events=p['events'][-100:][::-1]))
     return {'projects':out,'updated':time.time(),'mode':'real'}
+
+AGENT_STATES=['working','idle','done','blocked','stopped','unknown']
+TASK_STATES=['todo','working','done','blocked']
+
+def sync_office(args):
+    def field(obj,key,limit=240,optional=False):
+        value=obj.get(key,'')
+        if not isinstance(value,str) or len(value)>limit or (not optional and not value.strip()):
+            raise ValueError('Campo invalido: '+key)
+        return value.strip()
+    project=field(args,'project',500)
+    session=field(args,'session',100)
+    agents=args.get('agents')
+    tasks=args.get('tasks',[])
+    if not isinstance(agents,list) or not 1<=len(agents)<=80 or not isinstance(tasks,list) or len(tasks)>300:
+        raise ValueError('Envie de 1 a 80 agentes e ate 300 tarefas por sincronizacao.')
+    events=[]; known=set(); ids=set()
+    base={'project':project,'session':session,'source':'coordinator'}
+    for obj in agents:
+        if not isinstance(obj,dict):raise ValueError('Agente invalido')
+        ident=field(obj,'id',100)
+        if ident in known:raise ValueError('ID de agente duplicado: '+ident)
+        known.add(ident)
+        status=field(obj,'status',20)
+        if status not in AGENT_STATES:raise ValueError('Status de agente invalido: '+status)
+        parent=field(obj,'parent',100,True)
+        if parent==ident:raise ValueError('Um agente nao pode delegar a si proprio.')
+        e=dict(base,kind='office_sync',agent=ident,name=field(obj,'name',100),status=status,activity=field(obj,'activity',240))
+        if parent:e['parent']=parent
+        events.append(e)
+    previous=next((p for p in snapshot()['projects'] if p['id']==project),None)
+    prior_ids={x['id'][len(session)+1:] for x in (previous or {}).get('agents',[]) if x.get('session')==session}
+    available=known|prior_ids
+    if any(e.get('parent') and e['parent'] not in available for e in events):
+        raise ValueError('Vinculos devem apontar para agentes registrados na mesma sessao.')
+    for obj in tasks:
+        if not isinstance(obj,dict):raise ValueError('Tarefa invalida')
+        ident=field(obj,'id',100)
+        if ident in ids:raise ValueError('ID de tarefa duplicado: '+ident)
+        ids.add(ident)
+        status=field(obj,'status',20)
+        if status not in TASK_STATES:raise ValueError('Status de tarefa invalido: '+status)
+        agent=field(obj,'agent',100,True)
+        if agent and agent not in available:raise ValueError('Agente da tarefa nao registrado: '+agent)
+        events.append(dict(base,kind='office_task',agent=agent,task=ident,title=field(obj,'title'),task_status=status))
+    with connect() as c:
+        now=time.time()
+        c.executemany('INSERT INTO events(ts,data) VALUES (?,?)',[(now,json.dumps(e,ensure_ascii=False)) for e in events])
+    return {'ok':True,'project':project,'session':session,'agents_updated':len(agents),'tasks_updated':len(tasks),'source':'coordinator','message':'Estado registrado. Repita quando houver mudancas verificadas.'}
 
 def tool(name,desc,props=None,required=None,ui=False):
     t={'name':name,'description':desc,'inputSchema':{'type':'object','properties':props or {},'required':required or []}}
@@ -76,6 +135,19 @@ def tool(name,desc,props=None,required=None,ui=False):
 TOOLS=[
     tool('abrir_mission_control','Abre o painel interativo de monitoramento de agentes e projetos.', ui=True),
     tool('consultar_progresso','Retorna o estado real registrado pelo Mission Control.'),
+    tool('sincronizar_escritorio','Sincroniza em lote o estado factual do escritorio de agentes coordenado na conversa. Ideal para agentes Cowork/nuvem: chame ao iniciar ou retomar o trabalho e sempre que houver delegacao, conclusao, bloqueio ou mudanca de tarefa. Dados reportados, nao captura direta. Mantenha project, session e IDs estaveis. Nao invente atividades ou porcentagens; use unknown se nao souber. Tarefas podem ser omitidas ou enviadas em atualizacoes incrementais.',{
+        'project':{'type':'string','description':'Nome ou identificador estavel do projeto'},
+        'session':{'type':'string','description':'ID estavel do escritorio, mesmo ao retomar a conversa'},
+        'agents':{'type':'array','minItems':1,'maxItems':80,'items':{'type':'object','properties':{
+            'id':{'type':'string','description':'ID estavel do agente'},'name':{'type':'string'},
+            'status':{'type':'string','enum':AGENT_STATES},'activity':{'type':'string','description':'Atividade atual verificada em ate 240 caracteres'},
+            'parent':{'type':'string','description':'ID do agente coordenador que realmente delegou; omita se desconhecido'}
+        },'required':['id','name','status','activity']}},
+        'tasks':{'type':'array','maxItems':300,'items':{'type':'object','properties':{
+            'id':{'type':'string','description':'ID estavel da tarefa, por exemplo 04f'},'title':{'type':'string'},'status':{'type':'string','enum':TASK_STATES},
+            'agent':{'type':'string','description':'ID do responsavel; omita se nao atribuida'}
+        },'required':['id','title','status']}}
+    },['project','session','agents']),
     tool('registrar_agente','Registra uma atualização factual de um agente ou tarefa quando hooks não estiverem disponíveis. Não invente atividades.',{
         **{k:{'type':'string'} for k in ['project','session','agent','name','activity','task','title','parent']},
         'status':{'type':'string','enum':['working','idle','done','blocked','stopped','unknown']},
@@ -87,7 +159,7 @@ def result(data): return {'content':[{'type':'text','text':json.dumps(data,ensur
 
 def dispatch(method,p):
     if method=='initialize':
-        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.0.0'}}
+        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.1.0'}}
     if method=='ping': return {}
     if method=='tools/list': return {'tools':TOOLS}
     if method=='resources/list': return {'resources':[{'uri':URI,'name':'Mission Control','mimeType':MIME}]}
@@ -98,11 +170,13 @@ def dispatch(method,p):
     if method=='tools/call':
         n=p.get('name'); a=p.get('arguments',{})
         if n in ('abrir_mission_control','consultar_progresso'): return result(snapshot())
+        if n=='sincronizar_escritorio': return result(sync_office(a))
         if n=='registrar_agente':
             required=['project','session','agent','name','status','activity']
             if not all(isinstance(a.get(k),str) and a[k] for k in required): raise ValueError('Campos obrigatórios ausentes')
             if a['status'] not in ('working','idle','done','blocked','stopped','unknown'): raise ValueError('Status inválido')
             event={k:short(a[k],500 if k=='project' else 240) for k in required+['task','title','parent','task_status'] if k in a}
+            event['source']='coordinator'
             record(event); return result({'ok':True})
         raise ValueError('Ferramenta desconhecida')
     raise ValueError('Método desconhecido: '+method)
