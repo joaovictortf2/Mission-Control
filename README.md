@@ -1,71 +1,94 @@
-# Mission Control — Claude Desktop
+# Mission Control
 
-Painel local de acompanhamento de agentes com três visões integradas: escritório virtual, mapa de delegações e gerenciamento de tarefas.
+**Central de acompanhamento de agentes para Claude Desktop | v1.4**
 
-## Prévia imediata
-Abra dashboard.html no navegador. O modo demonstração é fictício e devidamente identificado; não monitora o computador.
+Um painel local para acompanhar escritórios de agentes, projetos e conversas, registrar decisões de aprovação, consultar coordenadores e receber avisos de atividade. Inclui dashboard, escritório virtual, mapa de delegações, Kanban e uma janela independente do navegador.
 
-## Instalação no Windows
-1. Extraia a pasta ZIP para um local permanente (exemplo: Documentos\mission-control).
-2. Verifique se Python 3.10 ou superior está instalado: abra PowerShell e execute python --version.
-3. No PowerShell, navegue até a pasta extraída (a que contém server.py e instalar.py).
-4. Feche o Claude Desktop completamente, inclusive na bandeja, e execute:
+## Instalação rápida (Windows)
 
-    python instalar.py --desktop
+1. Instale o [Claude Desktop](https://claude.com/download) e abra-o ao menos uma vez.
+2. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/) e confirme que `python` ou `py` funciona no terminal.
+3. Baixe o arquivo [Instalar-Mission-Control-v1.4.bat](installers/Instalar-Mission-Control-v1.4.bat) (no GitHub, use a opção de baixar o arquivo).
+4. Feche completamente o Claude Desktop, inclusive na bandeja do Windows.
+5. Execute o BAT e confirme a extração dos arquivos e o registro do servidor MCP.
+6. Caso use Claude Code local, informe a pasta do projeto quando solicitado. Para agentes na nuvem, pressione Enter para pular essa etapa.
+7. Se desejar, confirme a criação do atalho **Mission Control** na área de trabalho.
+8. Reabra o Claude Desktop.
 
-5. Reabra o Claude Desktop e verifique nas configurações de desenvolvedor/conectores se o servidor mission-control está disponível. Em um chat habilitado para ferramentas MCP, diga:
+O BAT contém os arquivos necessários. Não requer instalação de dependências Python, privilégios administrativos ou desativação de proteções do Windows. Configurações existentes são preservadas e recebem backup.
 
-    Abra o Mission Control com a ferramenta abrir_mission_control.
+> Se já houver uma instalação anterior registrada com caminho diferente, o instalador não a substitui silenciosamente. Use a instalação original ou revise a entrada MCP antes de migrar.
 
-Se a versão/conta do Claude Desktop não disponibilizar MCP Apps locais, a ferramenta ainda fornece os dados em JSON; a interface inline não é garantida nesses ambientes. Não é uma modificação da interface nativa do aplicativo.
+## Como abrir a central
 
-## Capturar atividade real do Claude Code
+- **Janela própria:** abra o atalho Mission Control ou execute `Abrir-Mission-Control.bat` na pasta `%LOCALAPPDATA%\MissionControlClaude`.
+- **Dentro do Claude:** envie no chat a mensagem:
 
-Para registrar eventos de sessões locais do Claude Code, inclusive as da área Code do Claude Desktop que executam hooks do projeto, execute (com seu caminho real):
+  > Abra o Mission Control utilizando a ferramenta MCP abrir_mission_control.
 
-    python instalar.py --projeto "C:\Caminho\MeuProjeto"
+O painel consulta o banco de dados local a cada cinco segundos enquanto aberto. Selecione uma conversa para isolar agentes, tarefas, perguntas e delegações. Selecione **Todos os projetos / Todas as conversas** para obter a visão consolidada.
 
-Reabra a sessão do projeto após instalar. Repita essa etapa para cada projeto monitorado. Se o Claude solicitar autorização para executar os hooks, verifique o caminho e aprove apenas se confiar no código. A instalação preserva outros hooks e servidores e gera backup das configurações alteradas.
+## Configurar os agentes da nuvem (Cowork)
 
-Os eventos de início/fim da sessão, início/fim de subagente, ferramentas usadas, falhas, permissões, ociosidade e tarefas são armazenados em um banco SQLite local, criado automaticamente ao lado do servidor. O dashboard consulta o servidor a cada cinco segundos quando aberto e conectado. Os eventos que não carregam a identificação do subagente são atribuídos apenas à sessão que os emitiu. O progresso é calculado com tarefas observadas, não por estimativa de conclusão do código. Um agente sem evento recente passa a mostrar "Sem atualização" após 15 minutos; isso não prova que parou.
+Envie o seguinte prompt **em cada conversa que deseja monitorar**:
 
-## Claude Desktop sem Code / outras ferramentas de agentes
+> Utilize o Mission Control como central de gerenciamento deste projeto. Registre o estado real dos agentes e tarefas com sincronizar_escritorio, usando project estável, session único e permanente para esta conversa e conversation_title legível. Preserve os IDs dos agentes e tarefas ao retomar a conversa. Atualize ao iniciar, delegar, concluir, bloquear ou trocar tarefas. Registre perguntas e solicitações de aprovação com registrar_pergunta; consulte minhas decisões com consultar_respostas e confirme_recebimento. Consulte também as solicitações enviadas pelo usuário com consultar_solicitacoes e responda com responder_solicitacao. Consulte as filas durante a execução e antes de retomar etapas bloqueadas. Não invente atividades nem leia dados de outras conversas.
 
-As conversas normais não expõem automaticamente todos os eventos do Claude Code. Nesse caso, pode pedir ao Claude para usar registrar_agente para registrar atualizações verificáveis, passando: project, session, agent, name, status, activity. Campos opcionais: task, title, task_status, parent (id do agente que delegou). Use ids estáveis durante a execução e não invente atividades. A interface mostra apenas o que foi reportado.
+Para uma decisão, use a seção **Perguntas e decisões** do painel, escolha Aprovar, Recusar ou Responder e confirme. A decisão fica registrada localmente; o coordenador deve consultar a resposta antes de executar qualquer ação.
+
+Para uma consulta, selecione a conversa e escreva em **Consultar coordenador**. A resposta será exibida quando o coordenador usar a ferramenta correspondente.
+
+## Claude Code (local)
+
+O instalador pode adicionar hooks ao arquivo `.claude/settings.local.json` de um projeto. Os hooks registram eventos suportados de sessões locais, incluindo início e fim de subagentes, ferramentas, tarefas e bloqueios. Reabra as sessões após instalar e aprove somente hooks cujo caminho você reconhece.
+
+Para registrar um novo projeto a partir do código-fonte:
+
+```powershell
+python instalar.py --projeto "C:\Caminho\MeuProjeto"
+```
+
+## Notificações
+
+Na janela própria, clique em **Ativar notificações** e conceda a permissão do navegador, se disponível. O painel sinaliza perguntas pendentes, novas perguntas e respostas do coordenador. Mantenha a janela aberta ou minimizada; o navegador e o Windows podem limitar avisos em segundo plano.
 
 ## Privacidade e escopo
 
-- Não envia dados a servidores externos; interface sem dependências remotas.
-- Os hooks não guardam prompts integrais, parâmetros gerais de ferramentas, saídas ou transcrições; nomes de projeto, agentes, tarefas, ferramentas e estados são registrados.
-- O mapa representa delegações observadas ou registradas, não acesso a pensamentos internos nem mensagens privadas.
-- Não mede tokens, não controla agentes e não interrompe sua execução.
-- Os dados permanecem no arquivo mission-control.sqlite3 até que você o exclua (com o Claude fechado). Os registros são locais e não têm expiração automática.
-- Para desinstalar: feche Claude; restaure os backups das configurações se não houve outras alterações, ou remova somente a entrada mission-control do mcpServers e os comandos com server.py --hook de .claude/settings.local.json. Não apague outras configurações.
+- O SQLite é local e pertence à instalação daquele computador. Não há sincronização entre máquinas.
+- A janela independente usa apenas loopback (127.0.0.1), protegida por token de sessão; não expõe o banco na rede.
+- Nenhum banco de dados, histórico de projetos, credencial, token ou configuração de usuário faz parte deste repositório.
+- Os hooks não armazenam prompts integrais, transcrições, parâmetros gerais de ferramentas ou saídas. O coordenador deve evitar registrar dados privados desnecessários.
+- A captura de agentes na nuvem depende de o coordenador usar as ferramentas MCP; não é uma leitura automática de todos os chats nem uma forma de iniciar, interromper ou acordar agentes remotos.
+- A renderização dentro do Claude depende de o host oferecer suporte a MCP Apps. A janela local funciona independentemente do painel embutido.
 
-## Requisitos
+## Desenvolvimento
 
-Python 3.10+, Claude Desktop atualizado, suporte a servidor MCP local e, para o painel dentro do chat, suporte a MCP Apps. Nenhum pacote Python ou npm adicional é necessário. A interface é responsiva.
+Todo o código Python usa a biblioteca padrão.
 
+| Arquivo | Função |
+|---|---|
+| `server.py` | Servidor MCP, hooks, armazenamento, perguntas e consultas |
+| `dashboard.html` | Interface interativa |
+| `abrir_janela.py` | Servidor local e navegador em modo aplicativo |
+| `instalar.py` | Descoberta de configurações e instalação de MCP/hooks |
+| `setup_interativo.py` | Assistente de instalação |
+| `Abrir-Mission-Control.bat` | Inicializador da janela própria |
+| `installers/` | Instaladores autossuficientes das versões |
 
-## Escritórios de agentes na nuvem (Cowork)
+Para iniciar diretamente do código-fonte (depois de registrar o MCP):
 
-Versão 1.1: solicite ao coordenador que utilize a ferramenta MCP sincronizar_escritorio para registrar o escritório inteiro e as tarefas em lote. Use nomes de projeto, sessões e IDs estáveis. Solicite uma sincronização inicial, ao retomar a conversa e sempre que houver nova delegação, conclusão, bloqueio ou alteração comprovada de tarefa. Consulte o painel com abrir_mission_control. Atualizações em lote não criam eventos duplicados de agentes e tarefas quando o conteúdo não muda.
+```powershell
+python abrir_janela.py
+```
 
-A consulta do painel ocorre a cada cinco segundos quando aberto e conectado, mas a atualização dos escritórios da nuvem depende do coordenador chamar a ferramenta. Não existe conexão direta com o ambiente remoto ou captura de mensagens internas nesta versão. O coordenador deve omitir dados privados e usar estado desconhecido quando não tiver confirmação. Não é preciso que o usuário lance agente por agente.
+Para testar:
 
+```powershell
+python -m unittest -v
+```
 
-## Versão 1.2 - várias conversas
+## Atualização e remoção
 
-O painel consolida os projetos e os escritórios registrados nesta instalação. Cada conversa deve usar um session único e estável, além do campo conversation_title com um nome legível. Ao retomar uma conversa, preserve project, session e IDs dos agentes e tarefas. Se ela já foi registrada, reaproveite seus identificadores anteriores para evitar duplicidade. Escolha Todos os projetos / Todas as conversas para ver o conjunto, ou selecione uma conversa para ver seus agentes, tarefas, atividades e mapa de delegações. Repita a instrução de sincronização em cada conversa que queira acompanhar: a ferramenta não lista ou lê automaticamente todos os chats da conta Claude.
+Para atualizar uma instalação feita pelo BAT, feche o Claude Desktop e a central, execute a versão mais recente, confirme a instalação e reabra o Claude. O banco SQLite não é sobrescrito. Para desinstalar, feche o Claude, remova apenas a entrada MCP mission-control e os hooks associados em cada projeto; preserve o banco se desejar manter os registros.
 
-
-## Versão 1.3 - perguntas e decisões
-
-O coordenador usa registrar_pergunta para publicar dúvidas e solicitações de aprovação de um agente já registrado. Use project, session, agent, question_id e question; o ID deve permanecer fixo e apontar para uma única pergunta. O usuário escolhe Aprovar, Recusar ou Responder na caixa Perguntas e decisões e confirma a ação. A resposta fica gravada na instalação local, sem executar a tarefa solicitada. O coordenador deve chamar consultar_respostas para a sua sessão antes de retomar etapas bloqueadas; após ler a decisão, use confirmar_recebimento. O painel não envia mensagens diretamente a outros chats nem acorda agentes da nuvem que estejam parados. Uma decisão já registrada não pode ser alterada pelo painel: solicite uma nova pergunta se for necessário reconsiderar.
-
-
-## Versão 1.4 - central em janela própria
-
-Execute Abrir-Mission-Control.bat na pasta do programa (ou o atalho Mission Control criado pelo instalador). A central abre uma janela independente do Edge ou Chrome e usa a mesma base SQLite do MCP. Se o navegador não suportar modo aplicativo, abre uma aba normal. O servidor roda apenas em 127.0.0.1, com token de sessão. Ao fechar a janela, o serviço encerra após 15 minutos sem consultas. Ative notificações pelo botão do painel e permita-as no navegador. O painel precisa estar aberto ou minimizado para avisar; notificações nativas dependem do navegador e das permissões.
-
-Selecione a conversa, escreva em Consultar coordenador ou clique em Solicitar atualização. A ferramenta consultar_solicitacoes permite ao coordenador consultar a fila da própria conversa, e responder_solicitacao registra sua resposta. O painel não inicia, encerra ou acorda agentes da nuvem diretamente, nem sincroniza dispositivos distintos.
+Veja [CHANGELOG.md](CHANGELOG.md) para o histórico das versões. Os commits do início do projeto foram reconstruídos a partir dos instaladores e pacotes salvos, em ordem de versão, não correspondendo a hashes de commits históricos preexistentes.

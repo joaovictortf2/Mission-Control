@@ -1,0 +1,31 @@
+# Histórico de versões
+
+Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
+
+## v1.4.0
+- Central em janela dedicada do navegador, serviço local com autenticação por token.
+- Consultas do usuário ao coordenador, respostas e notificações.
+- Atalho opcional na área de trabalho e BAT atualizado.
+- Banco compartilhado com a integração MCP local.
+
+## v1.3.0
+- Perguntas e solicitações de decisão por conversa.
+- Confirmação explícita de aprovar, recusar ou responder.
+- Consulta e confirmação de leitura pelo coordenador.
+
+## v1.2.0
+- Vários projetos e conversas, filtros e identificadores estáveis.
+- Consolidação de agentes, tarefas e eventos.
+
+## v1.1.0
+- Sincronização em lote do escritório na nuvem.
+- Tarefas sem responsável e histórico sem duplicação de eventos idênticos.
+- Origem dos dados distinguida no painel.
+
+## v1.0.1
+- Descoberta das diferentes pastas de configuração do Claude Desktop no Windows.
+- Instalador BAT independente, com verificação de integridade e backup.
+
+## v1.0.0
+- Primeiro painel MCP, escritório virtual, mapa e Kanban.
+- Captura de eventos locais do Claude Code e registro de agentes via MCP.
