@@ -2,6 +2,9 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## v1.5.1
+- Correção dos cartões da equipe: atividade e nomes de projetos/conversas quebram linhas em telas estreitas, sem barra de rolagem horizontal.
+
 ## v1.5.0
 - Perguntas pendentes separadas do histórico de decisões.
 - Histórico com resposta, data de decisão e confirmação de recebimento, filtrado por projeto/conversa.

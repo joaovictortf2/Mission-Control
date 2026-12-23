@@ -1,6 +1,6 @@
 # Mission Control
 
-**Central de acompanhamento de agentes para Claude Desktop | v1.5**
+**Central de acompanhamento de agentes para Claude Desktop | v1.5.1**
 
 Um painel local para acompanhar escritórios de agentes, projetos e conversas, registrar decisões de aprovação, consultar coordenadores e receber avisos de atividade. Inclui dashboard, escritório virtual, mapa de delegações, Kanban e uma janela independente do navegador.
 
@@ -8,7 +8,7 @@ Um painel local para acompanhar escritórios de agentes, projetos e conversas, r
 
 1. Instale o [Claude Desktop](https://claude.com/download) e abra-o ao menos uma vez.
 2. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/) e confirme que `python` ou `py` funciona no terminal.
-3. Baixe o arquivo [Instalar-Mission-Control-v1.5.bat](installers/Instalar-Mission-Control-v1.5.bat) (no GitHub, use a opção de baixar o arquivo).
+3. Baixe o arquivo [Instalar-Mission-Control-v1.5.1.bat](installers/Instalar-Mission-Control-v1.5.1.bat) (no GitHub, use a opção de baixar o arquivo).
 4. Feche completamente o Claude Desktop, inclusive na bandeja do Windows.
 5. Execute o BAT e confirme a extração dos arquivos e o registro do servidor MCP.
 6. Caso use Claude Code local, informe a pasta do projeto quando solicitado. Para agentes na nuvem, pressione Enter para pular essa etapa.
