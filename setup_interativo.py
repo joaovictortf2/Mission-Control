@@ -33,8 +33,29 @@ def create_shortcut():
     except Exception:
         print('Nao foi possivel criar o atalho. Abra Abrir-Mission-Control.bat na pasta do programa.')
 
+def configure_auto_open(enable):
+    if sys.platform!='win32':return
+    root=pathlib.Path(__file__).resolve().parent
+    marker=root/'auto-open.flag'
+    env=os.environ.copy()
+    pythonw=pathlib.Path(sys.executable).with_name('pythonw.exe')
+    env['MC_WATCH_PY']=str(pythonw if pythonw.is_file() else pathlib.Path(sys.executable))
+    env['MC_WATCH_SCRIPT']=str(root/'abrir_janela.py')
+    env['MC_WATCH_ENABLE']='1' if enable else '0'
+    script="$w=New-Object -ComObject WScript.Shell; $d=$w.SpecialFolders.Item('Startup'); if (-not $d) { throw 'Pasta Inicializar nao encontrada' }; $p=Join-Path $d 'Mission Control - Auto abrir.lnk'; if ($env:MC_WATCH_ENABLE -eq '1') { $s=$w.CreateShortcut($p); $s.TargetPath=$env:MC_WATCH_PY; $s.Arguments='\"'+$env:MC_WATCH_SCRIPT+'\" --watch-claude'; $s.WorkingDirectory=Split-Path $env:MC_WATCH_SCRIPT; $s.WindowStyle=7; $s.Description='Abre o Mission Control quando o Claude Desktop inicia'; $s.Save() } elseif (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p }"
+    try:
+        subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',script],env=env,check=True,capture_output=True)
+        if enable:
+            marker.touch()
+            subprocess.Popen([env['MC_WATCH_PY'],env['MC_WATCH_SCRIPT'],'--watch-claude'],cwd=root,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            print('Abertura automatica ativada. A central abre quando o Claude Desktop iniciar.')
+        else:
+            marker.unlink(missing_ok=True)
+            print('Abertura automatica desativada.')
+    except (OSError,subprocess.SubprocessError):print('Nao foi possivel configurar a abertura automatica. Use o atalho da central.')
+
 def main():
-    print('\nMISSION CONTROL v1.5.2 | Configuracao do Claude Desktop')
+    print('\nMISSION CONTROL v1.5.3 | Configuracao do Claude Desktop')
     print('Arquivos do programa: '+str(pathlib.Path(__file__).resolve().parent))
     print('O instalador preserva outros servidores MCP e cria backup da configuracao.')
     print('Nao utiliza internet e nao solicita permissao de administrador.')
@@ -76,6 +97,8 @@ def main():
     print('Abra a central em janela propria pelo arquivo Abrir-Mission-Control.bat.')
     if input('Criar atalho Mission Control na area de trabalho? [S/N]: ').strip().lower()=='s':
         create_shortcut()
+    auto=input('Abrir Mission Control automaticamente ao iniciar Claude Desktop? [S/n]: ').strip().lower()
+    configure_auto_open(auto in ('','s','sim'))
     return 0
 
 if __name__=='__main__':

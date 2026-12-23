@@ -21,6 +21,9 @@ def connect():
         project TEXT NOT NULL, session TEXT NOT NULL, request_id TEXT NOT NULL,
         message TEXT NOT NULL, created REAL NOT NULL, response TEXT, replied REAL,
         PRIMARY KEY(project, session, request_id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS coordinator_dismissals (
+        project TEXT NOT NULL, session TEXT NOT NULL, request_id TEXT NOT NULL,
+        dismissed REAL NOT NULL, PRIMARY KEY(project,session,request_id))''')
     try:
         with c: yield c
     finally: c.close()
@@ -55,7 +58,7 @@ def snapshot():
     with connect() as c:
         rows=c.execute('SELECT ts,data FROM events ORDER BY id').fetchall()
         questions=[dict(row) for row in c.execute('SELECT * FROM questions ORDER BY created DESC')]
-        requests=[dict(row) for row in c.execute('SELECT * FROM coordinator_requests ORDER BY created DESC')]
+        requests=[dict(row) for row in c.execute('SELECT r.* FROM coordinator_requests r WHERE NOT EXISTS (SELECT 1 FROM coordinator_dismissals d WHERE d.project=r.project AND d.session=r.session AND d.request_id=r.request_id) ORDER BY r.created DESC')]
     for row in rows:
         e=json.loads(row['data']); p=projects.setdefault(e['project'],{'id':e['project'],'name':pathlib.Path(e['project']).name or e['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
         sid=e['session']
@@ -211,6 +214,14 @@ def send_coordinator_request(args):
                   (project,session,rid,message.strip(),time.time()))
     return {'ok':True,'request_id':rid,'message':'Consulta registrada para o coordenador da conversa.'}
 
+def dismiss_coordinator_reply(args):
+    project,session,rid=query_fields(args,'project','session','request_id')
+    with connect() as c:
+        if c.execute('SELECT 1 FROM coordinator_requests WHERE project=? AND session=? AND request_id=? AND response IS NOT NULL',(project,session,rid)).fetchone() is None:
+            raise ValueError('Consulta inexistente ou ainda sem resposta.')
+        c.execute('INSERT OR IGNORE INTO coordinator_dismissals(project,session,request_id,dismissed) VALUES (?,?,?,?)',(project,session,rid,time.time()))
+    return {'ok':True,'request_id':rid}
+
 def get_coordinator_requests(args):
     project,session=query_fields(args,'project','session')
     with connect() as c:
@@ -263,6 +274,9 @@ TOOLS=[
     {**tool('enviar_consulta_coordenador','Somente interface: registra mensagem expressa do usuario para o coordenador da conversa selecionada.',{
         **{k:{'type':'string'} for k in ['project','session','message']}
     },['project','session','message']), '_meta':{'ui':{'resourceUri':URI,'visibility':['app']}}},
+    {**tool('dispensar_resposta_coordenador','Somente interface: retira da lista a consulta respondida escolhida pelo usuario, sem alterar a resposta original.',{
+        **{k:{'type':'string'} for k in ['project','session','request_id']}
+    },['project','session','request_id']), '_meta':{'ui':{'resourceUri':URI,'visibility':['app']}}},
     tool('consultar_solicitacoes','Consulta mensagens e perguntas enviadas pelo usuario para o coordenador desta conversa. Consulte ao retomar e nos marcos do trabalho. Nao leia mensagens de outras conversas.',{
         'project':{'type':'string'},'session':{'type':'string'}
     },['project','session']),
@@ -280,7 +294,7 @@ def result(data): return {'content':[{'type':'text','text':json.dumps(data,ensur
 
 def dispatch(method,p):
     if method=='initialize':
-        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.5.2'}}
+        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.5.3'}}
     if method=='ping': return {}
     if method=='tools/list': return {'tools':TOOLS}
     if method=='resources/list': return {'resources':[{'uri':URI,'name':'Mission Control','mimeType':MIME}]}
@@ -297,6 +311,7 @@ def dispatch(method,p):
         if n=='responder_pergunta': return result(answer_question(a))
         if n=='confirmar_recebimento': return result(acknowledge_answer(a))
         if n=='enviar_consulta_coordenador': return result(send_coordinator_request(a))
+        if n=='dispensar_resposta_coordenador': return result(dismiss_coordinator_reply(a))
         if n=='consultar_solicitacoes': return result(get_coordinator_requests(a))
         if n=='responder_solicitacao': return result(reply_coordinator_request(a))
         if n=='registrar_agente':

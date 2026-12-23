@@ -1,14 +1,18 @@
 """Janela local do Mission Control. Somente loopback, com token de sessao."""
-import sys, pathlib, json, os, time, secrets, subprocess, threading, urllib.request, webbrowser, hmac
+import sys, pathlib, json, os, time, secrets, subprocess, threading, urllib.request, webbrowser, hmac, csv, ctypes, hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import server
 ROOT=pathlib.Path(__file__).resolve().parent
 STATE=ROOT/'window-state.json'
+AUTO_OPEN=ROOT/'auto-open.flag'
+BROWSER_PROFILE=ROOT/'browser-profile'
 IDLE_TIMEOUT=900
+WINDOW_VERSION='1.5.3'
 ALLOWED={
     'consultar_progresso':lambda a:server.snapshot(),
     'responder_pergunta':server.answer_question,
     'enviar_consulta_coordenador':server.send_coordinator_request,
+    'dispensar_resposta_coordenador':server.dismiss_coordinator_reply,
 }
 
 class Handler(BaseHTTPRequestHandler):
@@ -38,7 +42,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(200,(ROOT/'dashboard.html').read_bytes(),'text/html; charset=utf-8')
         if self.path=='/health' and self.authenticated():
             self.server.last_access=time.monotonic()
-            return self.json(200,{'ok':True})
+            return self.json(200,{'ok':True,'version':WINDOW_VERSION,'dashboard_active':time.monotonic()-self.server.last_dashboard<120})
         return self.json(404,{'error':'Nao encontrado'})
     def do_POST(self):
         if not self.authenticated():return self.json(403,{'error':'Acesso negado'})
@@ -51,6 +55,7 @@ class Handler(BaseHTTPRequestHandler):
             name=data.get('name')
             args=data.get('arguments',{})
             if name not in ALLOWED or not isinstance(args,dict):raise ValueError('Acao nao permitida.')
+            self.server.last_dashboard=time.monotonic()
             result=ALLOWED[name](args)
             return self.json(200,server.result(result))
         except (ValueError,TypeError,KeyError,json.JSONDecodeError) as e:
@@ -65,7 +70,8 @@ def load_state():
         if not 1024<=port<=65535 or not isinstance(token,str) or len(token)<32:return None
         req=urllib.request.Request(f'http://127.0.0.1:{port}/health',headers={'Authorization':'Bearer '+token})
         with urllib.request.urlopen(req,timeout=.7) as r:
-            if json.load(r).get('ok'):return state
+            health=json.load(r)
+            if health.get('ok') and health.get('version')==WINDOW_VERSION:return dict(state,dashboard_active=bool(health.get('dashboard_active')))
     except Exception:pass
     return None
 
@@ -74,6 +80,7 @@ def serve():
     http.daemon_threads=True
     http.token=secrets.token_urlsafe(48)
     http.last_access=time.monotonic()
+    http.last_dashboard=-1e9
     state={'port':http.server_port,'token':http.token,'pid':os.getpid()}
     temp=ROOT/f'.window-state-{os.getpid()}.tmp'
     temp.write_text(json.dumps(state),encoding='utf8')
@@ -96,13 +103,14 @@ def open_app(url):
     for exe in candidates:
         if exe.is_file():
             try:
-                subprocess.Popen([str(exe),'--app='+url,'--window-size=1380,900'])
+                subprocess.Popen([str(exe),'--user-data-dir='+str(BROWSER_PROFILE),'--no-first-run','--no-default-browser-check','--disable-background-mode','--app='+url,'--window-size=1380,900'],cwd=str(ROOT))
                 return
             except OSError:pass
     if not webbrowser.open(url):raise RuntimeError('Nenhum navegador disponivel para abrir a central.')
 
-def launch():
+def launch(automatic=False):
     state=load_state()
+    if automatic and state and state.get('dashboard_active'):return
     if not state:
         flags=getattr(subprocess,'CREATE_NO_WINDOW',0)
         subprocess.Popen([sys.executable,str(pathlib.Path(__file__).resolve()),'--serve'],creationflags=flags,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -113,8 +121,44 @@ def launch():
     if not state:raise RuntimeError('Nao foi possivel iniciar a central local.')
     open_app(f"http://127.0.0.1:{state['port']}/#token={state['token']}")
 
+def claude_processes():
+    """Return only Claude Desktop PIDs, not names or data of other processes."""
+    flags=getattr(subprocess,'CREATE_NO_WINDOW',0)
+    try:
+        result=subprocess.run(['tasklist.exe','/FI','IMAGENAME eq Claude.exe','/NH','/FO','CSV'],capture_output=True,text=True,errors='replace',creationflags=flags,timeout=10,check=True)
+        return {int(row[1]) for row in csv.reader(result.stdout.splitlines()) if len(row)>1 and row[0].casefold()=='claude.exe' and row[1].isdigit()}
+    except (OSError,subprocess.SubprocessError):return None
+
+def should_open(previous,current):
+    return bool(current) and not bool(previous & current)
+
+def watch_claude():
+    if sys.platform!='win32':return
+    # One watcher per installation and Windows session; no administrator required.
+    kernel=ctypes.WinDLL('kernel32',use_last_error=True)
+    kernel.CreateMutexW.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_wchar_p]
+    kernel.CreateMutexW.restype=ctypes.c_void_p
+    kernel.CloseHandle.argtypes=[ctypes.c_void_p]
+    name='Local\\MissionControlWatch-'+hashlib.sha256(str(ROOT).casefold().encode()).hexdigest()[:20]
+    handle=kernel.CreateMutexW(None,0,name)
+    if not handle:return
+    if ctypes.get_last_error()==183:kernel.CloseHandle(handle);return
+    previous=set()
+    try:
+        while AUTO_OPEN.is_file():
+            current=claude_processes()
+            if current is not None:
+                if should_open(previous,current):
+                    try:launch(automatic=True)
+                    except Exception:
+                        time.sleep(5);continue
+                previous=current
+            time.sleep(3)
+    finally:kernel.CloseHandle(handle)
+
 if __name__=='__main__':
-    if '--serve' in sys.argv:serve()
+    if '--watch-claude' in sys.argv:watch_claude()
+    elif '--serve' in sys.argv:serve()
     else:
         try:launch()
         except Exception as e:print('Mission Control:',e,file=sys.stderr);sys.exit(1)

@@ -7,7 +7,7 @@ set "MC_DIR=%LOCALAPPDATA%\MissionControlClaude\"
 if exist "%MC_DIR%abrir_janela.py" goto :find_python
 set "MC_DIR=%~dp0..\work\mission-control\"
 if exist "%MC_DIR%abrir_janela.py" goto :find_python
-echo Mission Control nao encontrado. Execute o instalador v1.4.
+echo Mission Control nao encontrado. Execute o instalador mais recente.
 pause
 exit /b 1
 :find_python

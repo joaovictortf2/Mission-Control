@@ -138,15 +138,16 @@ function renderInbox(allQuestions){
 const coordinatorDrafts=new Map(),coordinatorBusy=new Set(),coordinatorErrors=new Map();
 let coordinatorSignature='';
 const coordinatorReplyKey=r=>JSON.stringify([r.project,r.session,r.request_id]);
-const closedCoordinatorReplies=new Set();
+const dismissingCoordinatorReplies=new Set(),dismissedCoordinatorReplies=new Set(),dismissCoordinatorErrors=new Map();
 function coordinatorReply(r,i){
- const closed=closedCoordinatorReplies.has(coordinatorReplyKey(r));
- return '<div class="coord-reply"><div class="coord-reply-head"><strong>Coordenador · '+fmt(r.replied)+'</strong><button type="button" class="coord-reply-toggle" data-reply-toggle="'+i+'" aria-expanded="'+(!closed)+'" aria-controls="coord-reply-body-'+i+'">'+(closed?'Ver resposta':'Fechar resposta')+'</button></div><div class="coord-reply-body" id="coord-reply-body-'+i+'" '+(closed?'hidden':'')+'><p>'+esc(r.response)+'</p></div></div>';
+ const k=coordinatorReplyKey(r),disabled=mode!=='real'||!connected||dismissingCoordinatorReplies.has(k);
+ return '<div class="coord-reply"><div class="coord-reply-head"><strong>Coordenador · '+fmt(r.replied)+'</strong><button type="button" class="coord-reply-toggle" data-reply-dismiss="'+i+'" title="Remover esta consulta respondida do painel" '+(disabled?'disabled':'')+'>Fechar resposta</button></div><div class="coord-reply-body"><p>'+esc(r.response)+'</p></div>'+(dismissCoordinatorErrors.has(k)?'<small class="inbox-status">'+esc(dismissCoordinatorErrors.get(k))+'</small>':'')+'</div>';
 }
 function renderCoordinator(requests){
+ requests=requests.filter(r=>!dismissedCoordinatorReplies.has(coordinatorReplyKey(r)));
  let chosen=conversations().find(c=>c.key===conversationId);
  if(!chosen&&conversations().length===1)chosen=conversations()[0];
- let key=chosen?.key||'', signature=JSON.stringify([mode,connected,key,requests,[...coordinatorBusy],[...coordinatorErrors]]);
+ let key=chosen?.key||'', signature=JSON.stringify([mode,connected,key,requests,[...coordinatorBusy],[...coordinatorErrors],[...dismissingCoordinatorReplies],[...dismissCoordinatorErrors]]);
  if(signature===coordinatorSignature)return;
  coordinatorSignature=signature;
  $('coordinatorScope').textContent=chosen?chosen.title:'Selecione uma conversa';
@@ -154,13 +155,17 @@ function renderCoordinator(requests){
  let compose=chosen?'<div class="coord-compose"><small>'+esc(chosen.projectName+' · '+chosen.title)+'</small><textarea id="coordinatorMessage" maxlength="4000" placeholder="Pergunte o andamento, solicite uma revisão ou peça uma atualização.">'+esc(coordinatorDrafts.get(key)||'')+'</textarea><div class="q-actions"><button class="q-approve" id="sendCoordinator" '+(disabled?'disabled':'')+'>Enviar ao coordenador</button><button id="askStatus" '+(disabled?'disabled':'')+'>Solicitar atualização</button></div><small>O coordenador recebe a consulta ao verificar a fila do próprio escritório.</small>'+(coordinatorErrors.has(key)?'<small class="inbox-status">'+esc(coordinatorErrors.get(key))+'</small>':'')+'</div>':'<div class="empty">Selecione um escritório acima para enviar uma consulta à conversa correta.</div>';
  let history=requests.length?'<div class="coord-thread">'+requests.map((r,i)=>'<article class="coord-message"><div class="question-head"><strong>'+esc(r.conversation)+'</strong><small>'+fmt(r.created)+'</small></div><span class="meta">'+esc(r.projectName)+'</span><p>'+esc(r.message)+'</p>'+(r.response?coordinatorReply(r,i):'<small class="inbox-status">Aguardando resposta do coordenador</small>')+'</article>').join('')+'</div>':'';
  $('coordinatorPanel').innerHTML=compose+history;
- document.querySelectorAll('[data-reply-toggle]').forEach(button=>button.onclick=()=>{
-   const i=Number(button.dataset.replyToggle), r=requests[i], k=coordinatorReplyKey(r), body=$('coord-reply-body-'+i);
-   const closed=!closedCoordinatorReplies.has(k);
-   if(closed)closedCoordinatorReplies.add(k);else closedCoordinatorReplies.delete(k);
-   body.hidden=closed;
-   button.textContent=closed?'Ver resposta':'Fechar resposta';
-   button.setAttribute('aria-expanded',String(!closed));
+ document.querySelectorAll('[data-reply-dismiss]').forEach(button=>button.onclick=async()=>{
+   const r=requests[Number(button.dataset.replyDismiss)],k=coordinatorReplyKey(r);
+   if(mode!=='real'||!connected||!r.response||dismissingCoordinatorReplies.has(k))return;
+   dismissingCoordinatorReplies.add(k);dismissCoordinatorErrors.delete(k);renderCoordinator(requests);
+   try{
+     let result=await request('tools/call',{name:'dispensar_resposta_coordenador',arguments:{project:r.project,session:r.session,request_id:r.request_id}});
+     let data=result?.structuredContent;if(!data&&result?.content?.[0]?.text){try{data=JSON.parse(result.content[0].text)}catch{}}
+     if(result?.isError||!data?.ok)throw Error('Sem confirmação');
+     dismissedCoordinatorReplies.add(k);await refresh();
+   }catch(e){dismissCoordinatorErrors.set(k,'Não foi possível fechar a resposta. Tente novamente.')}
+   finally{dismissingCoordinatorReplies.delete(k);coordinatorSignature='';render()}
  });
  if(chosen){
   const input=$('coordinatorMessage');
@@ -235,6 +240,6 @@ function receive(r){let s=r?.structuredContent;if(!s&&r?.content?.[0]?.text){try
 window.addEventListener('message',e=>{if(e.source!==parent)return;let m=e.data;if(!m||m.jsonrpc!=='2.0')return;if(m.id!=null&&pending.has(m.id)){let p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result)}else if(m.method==='ui/notifications/tool-result')receive(m.params);else if(m.method==='ui/resource-teardown'&&m.id!=null)parent.postMessage({jsonrpc:'2.0',id:m.id,result:{}},'*')});
 async function refresh(){if(connected){try{receive(await request('tools/call',{name:'consultar_progresso',arguments:{}}));return}catch{$('connection').textContent='Falha na atualização · tentando novamente'}}else if(mode==='real')render();else{$('update').textContent='Demonstração · '+fmt(Date.now()/1000)}}
 $('refresh').onclick=refresh;$('toggle').onclick=()=>{mode=mode==='demo'?'real':'demo';data=mode==='demo'?demo:real;projectId='';conversationId='';render();if(mode==='real')refresh()};
-async function start(){if(parent===window){if(!localToken)return;connected=true;mode='real';data=real;projectId='';conversationId='';$('notificationToggle').classList.remove('hidden');render();await refresh();setInterval(()=>{if(mode==='real')refresh()},5000);return;}try{await request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'Mission Control',version:'1.5.2'},appCapabilities:{}});notify('ui/notifications/initialized');connected=true;mode='real';data=real;projectId='';conversationId='';render();await refresh();setInterval(()=>{if(mode==='real')refresh()},5000);new ResizeObserver(()=>notify('ui/notifications/size-changed',{height:document.documentElement.scrollHeight,width:document.documentElement.scrollWidth})).observe(document.body)}catch{$('connection').textContent='Não foi possível conectar ao host MCP'}}
+async function start(){if(parent===window){if(!localToken)return;connected=true;mode='real';data=real;projectId='';conversationId='';$('notificationToggle').classList.remove('hidden');render();await refresh();setInterval(()=>{if(mode==='real')refresh()},5000);return;}try{await request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'Mission Control',version:'1.5.3'},appCapabilities:{}});notify('ui/notifications/initialized');connected=true;mode='real';data=real;projectId='';conversationId='';render();await refresh();setInterval(()=>{if(mode==='real')refresh()},5000);new ResizeObserver(()=>notify('ui/notifications/size-changed',{height:document.documentElement.scrollHeight,width:document.documentElement.scrollWidth})).observe(document.body)}catch{$('connection').textContent='Não foi possível conectar ao host MCP'}}
 render();start();
 </script></body></html>

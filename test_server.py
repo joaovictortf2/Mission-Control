@@ -26,4 +26,32 @@ class Tests(unittest.TestCase):
     def test_operacao_manual(self):
         server.dispatch('tools/call',{'name':'registrar_agente','arguments':{'project':'Manual','session':'r','agent':'a','name':'Analista','status':'working','activity':'Analisando'}})
         self.assertEqual(server.snapshot()['projects'][0]['agents'][0]['name'],'Analista')
+    def test_dismiss_reply(self):
+        import sqlite3
+        c=sqlite3.connect(server.DB)
+        try:
+            c.execute('CREATE TABLE coordinator_requests (project TEXT, session TEXT, request_id TEXT, message TEXT, created REAL, response TEXT, replied REAL, PRIMARY KEY(project,session,request_id))')
+        finally:c.close()
+        for session in ['a','b']:
+            server.record({'project':'demo','session':session,'agent':'coord','name':'Coordenador','status':'idle'})
+        a=server.send_coordinator_request({'project':'demo','session':'a','message':'Pergunta'})['request_id']
+        b=server.send_coordinator_request({'project':'demo','session':'b','message':'Outra pergunta'})['request_id']
+        args={'project':'demo','session':'a','request_id':a}
+        with self.assertRaises(ValueError):server.dismiss_coordinator_reply(args)
+        server.reply_coordinator_request(dict(args,response='Resposta preservada'))
+        with self.assertRaises(ValueError):server.dismiss_coordinator_reply(dict(args,session='b'))
+        self.assertTrue(server.dismiss_coordinator_reply(args)['ok'])
+        self.assertTrue(server.dismiss_coordinator_reply(args)['ok'])
+        self.assertEqual([r['request_id'] for r in server.snapshot()['projects'][0]['requests']],[b])
+        self.assertEqual(server.get_coordinator_requests({'project':'demo','session':'a'})['requests'][0]['response'],'Resposta preservada')
+    def test_auto_open_detection(self):
+        import abrir_janela
+        from unittest.mock import patch
+        self.assertTrue(abrir_janela.should_open(set(),{12,13}))
+        self.assertFalse(abrir_janela.should_open({12},{12,13}))
+        self.assertTrue(abrir_janela.should_open({12,13},{14,15}))
+        self.assertFalse(abrir_janela.should_open({12},set()))
+        with patch.object(abrir_janela,'load_state',return_value={'dashboard_active':True}),patch.object(abrir_janela,'open_app') as open_app:
+            abrir_janela.launch(automatic=True)
+            open_app.assert_not_called()
 if __name__=='__main__':unittest.main()
