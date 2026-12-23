@@ -23,7 +23,7 @@ def select_config():
         print('Escolha invalida.')
 
 def main():
-    print('\nMISSION CONTROL v1.2 | Configuracao do Claude Desktop')
+    print('\nMISSION CONTROL v1.3 | Configuracao do Claude Desktop')
     print('Arquivos do programa: '+str(pathlib.Path(__file__).resolve().parent))
     print('O instalador preserva outros servidores MCP e cria backup da configuracao.')
     print('Nao utiliza internet e nao solicita permissao de administrador.')
@@ -60,6 +60,7 @@ def main():
     print('Para dados reais no Claude Code, reabra as sessoes dos projetos configurados.')
     print('Para escritorios na nuvem (Cowork), peca ao coordenador que use sincronizar_escritorio.')
     print('Informe projeto, sessao exclusiva por conversa, conversation_title, IDs fixos e atividades verificadas.')
+    print('Para perguntas do escritorio, use registrar_pergunta e consultar_respostas.')
     return 0
 
 if __name__=='__main__':

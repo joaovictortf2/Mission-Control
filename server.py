@@ -12,6 +12,11 @@ def connect():
     c.row_factory = sqlite3.Row
     c.execute('PRAGMA busy_timeout=12000')
     c.execute('CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts REAL, data TEXT)')
+    c.execute('''CREATE TABLE IF NOT EXISTS questions (
+        project TEXT NOT NULL, session TEXT NOT NULL, question_id TEXT NOT NULL,
+        agent TEXT NOT NULL, agent_name TEXT NOT NULL, question TEXT NOT NULL,
+        created REAL NOT NULL, decision TEXT, response TEXT, answered REAL, received REAL,
+        PRIMARY KEY (project,session,question_id))''')
     try:
         with c: yield c
     finally: c.close()
@@ -45,6 +50,7 @@ def snapshot():
     projects={}
     with connect() as c:
         rows=c.execute('SELECT ts,data FROM events ORDER BY id').fetchall()
+        questions=[dict(row) for row in c.execute('SELECT * FROM questions ORDER BY created DESC')]
     for row in rows:
         e=json.loads(row['data']); p=projects.setdefault(e['project'],{'id':e['project'],'name':pathlib.Path(e['project']).name or e['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
         sid=e['session']
@@ -83,7 +89,7 @@ def snapshot():
         for event in p['events']:
             event_groups.setdefault(event['session'],[]).append(event)
         recent=sorted((event for group in event_groups.values() for event in group[-100:]),key=lambda e:e['time'],reverse=True)
-        out.append(dict(p,agents=list(p['agents'].values()),tasks=list(p['tasks'].values()),links=list(p['links'].values()),events=recent,conversations=list(p['conversations'].values())))
+        out.append(dict(p,agents=list(p['agents'].values()),tasks=list(p['tasks'].values()),links=list(p['links'].values()),events=recent,conversations=list(p['conversations'].values()),questions=[q for q in questions if q['project']==p['id']]))
     return {'projects':out,'updated':time.time(),'mode':'real'}
 
 AGENT_STATES=['working','idle','done','blocked','stopped','unknown']
@@ -137,6 +143,55 @@ def sync_office(args):
         c.executemany('INSERT INTO events(ts,data) VALUES (?,?)',[(now,json.dumps(e,ensure_ascii=False)) for e in events])
     return {'ok':True,'project':project,'session':session,'agents_updated':len(agents),'tasks_updated':len(tasks),'source':'coordinator','message':'Estado registrado. Repita quando houver mudancas verificadas.'}
 
+def query_fields(args,*keys):
+    values=[]
+    for k in keys:
+        v=args.get(k)
+        limit=4000 if k in ('question','response') else 500 if k=='project' else 100
+        if not isinstance(v,str) or not v.strip() or len(v)>limit:raise ValueError('Campo invalido: '+k)
+        values.append(v.strip())
+    return values
+
+def register_question(args):
+    project,session,qid,agent,question=query_fields(args,'project','session','question_id','agent','question')
+    p=next((p for p in snapshot()['projects'] if p['id']==project),None)
+    owner=next((a for a in (p or {}).get('agents',[]) if a.get('session')==session and a['id']==session+':'+agent),None)
+    if not owner:raise ValueError('Registre o agente e a conversa antes de solicitar uma decisao.')
+    with connect() as c:
+        c.execute('BEGIN IMMEDIATE')
+        previous=c.execute('SELECT * FROM questions WHERE project=? AND session=? AND question_id=?',(project,session,qid)).fetchone()
+        if previous:
+            if previous['question']!=question or previous['agent']!=agent:raise ValueError('ID ja utilizado para outra pergunta. Use outro ID.')
+            return {'ok':True,'question':dict(previous)}
+        c.execute('INSERT INTO questions(project,session,question_id,agent,agent_name,question,created) VALUES (?,?,?,?,?,?,?)',
+            (project,session,qid,agent,owner['name'],question,time.time()))
+    return {'ok':True,'question_id':qid,'status':'pending','message':'Pergunta registrada. A resposta deve ser dada pelo usuario no Mission Control.'}
+
+def answer_question(args):
+    project,session,qid,decision=query_fields(args,'project','session','question_id','decision')
+    if decision not in ('approve','reject','reply'):raise ValueError('Decisao invalida.')
+    response=args.get('response','')
+    if not isinstance(response,str) or len(response)>4000 or (decision=='reply' and not response.strip()):raise ValueError('Resposta invalida.')
+    with connect() as c:
+        updated=c.execute('UPDATE questions SET decision=?, response=?, answered=? WHERE project=? AND session=? AND question_id=? AND decision IS NULL',
+            (decision,response.strip(),time.time(),project,session,qid)).rowcount
+        if updated!=1:raise ValueError('Pergunta inexistente ou ja respondida; atualize o painel.')
+    return {'ok':True,'question_id':qid,'message':'Resposta registrada. O coordenador deve consulta-la.'}
+
+def get_answers(args):
+    project,session=query_fields(args,'project','session')
+    with connect() as c:
+        questions=[dict(row) for row in c.execute('SELECT * FROM questions WHERE project=? AND session=? ORDER BY created DESC',(project,session))]
+    return {'project':project,'session':session,'questions':questions}
+
+def acknowledge_answer(args):
+    project,session,qid=query_fields(args,'project','session','question_id')
+    with connect() as c:
+        updated=c.execute('UPDATE questions SET received=COALESCE(received,?) WHERE project=? AND session=? AND question_id=? AND decision IS NOT NULL',
+            (time.time(),project,session,qid)).rowcount
+        if not updated:raise ValueError('Nao existe uma resposta registrada para esta pergunta.')
+    return {'ok':True,'message':'Recebimento registrado. Nao significa que a acao solicitada foi executada.'}
+
 def tool(name,desc,props=None,required=None,ui=False):
     t={'name':name,'description':desc,'inputSchema':{'type':'object','properties':props or {},'required':required or []}}
     if ui: t['_meta']={'ui':{'resourceUri':URI}}
@@ -159,6 +214,19 @@ TOOLS=[
             'agent':{'type':'string','description':'ID do responsavel; omita se nao atribuida'}
         },'required':['id','title','status']}}
     },['project','session','agents']),
+    tool('registrar_pergunta','Registra uma pergunta ou pedido de decisao real de um agente da conversa. Primeiro sincronize o agente. Identifique a pergunta com ID fixo; nunca reutilize o ID para outra pergunta. Nao execute a acao antes da resposta expressa do usuario.',{
+      **{k:{'type':'string'} for k in ['project','session','question_id','agent','question']}
+    },['project','session','question_id','agent','question']),
+    tool('consultar_respostas','Consulta as perguntas e as respostas registradas pelo usuario no Mission Control apenas para o project e session informados. Use antes de retomar tarefas bloqueadas. Uma pergunta sem decisao permanece pendente.',{
+      'project':{'type':'string'},'session':{'type':'string'}
+    },['project','session']),
+    tool('confirmar_recebimento','Confirma que o coordenador leu a resposta do usuario. Nao representa execucao de nenhuma acao.',{
+      **{k:{'type':'string'} for k in ['project','session','question_id']}
+    },['project','session','question_id']),
+    {**tool('responder_pergunta','Somente a interface: registra a decisao expressa do usuario apos confirmacao no painel. Nao e ferramenta para decisoes do agente.',{
+      **{k:{'type':'string'} for k in ['project','session','question_id','response']},
+      'decision':{'type':'string','enum':['approve','reject','reply']}
+    },['project','session','question_id','decision']), '_meta':{'ui':{'resourceUri':URI,'visibility':['app']}}},
     tool('registrar_agente','Registra uma atualização factual de um agente ou tarefa quando hooks não estiverem disponíveis. Não invente atividades.',{
         **{k:{'type':'string'} for k in ['project','session','agent','name','activity','task','title','parent','conversation_title']},
         'status':{'type':'string','enum':['working','idle','done','blocked','stopped','unknown']},
@@ -170,7 +238,7 @@ def result(data): return {'content':[{'type':'text','text':json.dumps(data,ensur
 
 def dispatch(method,p):
     if method=='initialize':
-        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.2.0'}}
+        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.3.0'}}
     if method=='ping': return {}
     if method=='tools/list': return {'tools':TOOLS}
     if method=='resources/list': return {'resources':[{'uri':URI,'name':'Mission Control','mimeType':MIME}]}
@@ -182,6 +250,10 @@ def dispatch(method,p):
         n=p.get('name'); a=p.get('arguments',{})
         if n in ('abrir_mission_control','consultar_progresso'): return result(snapshot())
         if n=='sincronizar_escritorio': return result(sync_office(a))
+        if n=='registrar_pergunta': return result(register_question(a))
+        if n=='consultar_respostas': return result(get_answers(a))
+        if n=='responder_pergunta': return result(answer_question(a))
+        if n=='confirmar_recebimento': return result(acknowledge_answer(a))
         if n=='registrar_agente':
             required=['project','session','agent','name','status','activity']
             if not all(isinstance(a.get(k),str) and a[k] for k in required): raise ValueError('Campos obrigatórios ausentes')

@@ -57,3 +57,8 @@ A consulta do painel ocorre a cada cinco segundos quando aberto e conectado, mas
 ## Versão 1.2 - várias conversas
 
 O painel consolida os projetos e os escritórios registrados nesta instalação. Cada conversa deve usar um session único e estável, além do campo conversation_title com um nome legível. Ao retomar uma conversa, preserve project, session e IDs dos agentes e tarefas. Se ela já foi registrada, reaproveite seus identificadores anteriores para evitar duplicidade. Escolha Todos os projetos / Todas as conversas para ver o conjunto, ou selecione uma conversa para ver seus agentes, tarefas, atividades e mapa de delegações. Repita a instrução de sincronização em cada conversa que queira acompanhar: a ferramenta não lista ou lê automaticamente todos os chats da conta Claude.
+
+
+## Versão 1.3 - perguntas e decisões
+
+O coordenador usa registrar_pergunta para publicar dúvidas e solicitações de aprovação de um agente já registrado. Use project, session, agent, question_id e question; o ID deve permanecer fixo e apontar para uma única pergunta. O usuário escolhe Aprovar, Recusar ou Responder na caixa Perguntas e decisões e confirma a ação. A resposta fica gravada na instalação local, sem executar a tarefa solicitada. O coordenador deve chamar consultar_respostas para a sua sessão antes de retomar etapas bloqueadas; após ler a decisão, use confirmar_recebimento. O painel não envia mensagens diretamente a outros chats nem acorda agentes da nuvem que estejam parados. Uma decisão já registrada não pode ser alterada pelo painel: solicite uma nova pergunta se for necessário reconsiderar.
