@@ -9,8 +9,8 @@ Na tela inicial, crie uma conversa do Codex local ou abra um escritório existen
 ## Instalação rápida
 
 1. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/).
-2. Baixe o **[Instalar-Mission-Control-v1.9.0.bat](https://github.com/joaovictortf2/Mission-Control/raw/refs/heads/main/installers/Instalar-Mission-Control-v1.9.0.bat)**.
-3. Feche a central anterior e, se for configurar integrações, Claude/Codex. Execute o BAT e siga as instruções.
+2. **[Baixar o instalador v1.9.0 (ZIP)](https://github.com/joaovictortf2/Mission-Control/raw/refs/heads/main/installers/Mission-Control-v1.9.0.zip)** e extraia o BAT. Se preferir o arquivo sem ZIP, abra o [BAT no GitHub](installers/Instalar-Mission-Control-v1.9.0.bat) e clique no botão *Download raw file*.
+3. Feche a central anterior e, se for configurar integrações, Claude/Codex. Execute o BAT extraído e siga as instruções.
 4. Abra o atalho **Mission Control** na área de trabalho.
 
 O instalador é autossuficiente: não inclui testes nem substitui a base de dados existente. A integração com cada plataforma é opcional.
