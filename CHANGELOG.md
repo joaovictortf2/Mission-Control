@@ -2,6 +2,12 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## v1.8.0
+- Kanban com arrastar e soltar para solicitar execução ou delegar a um agente.
+- Fila persistente, seleção de conversa conectada e tentativa de acordar Codex local por comando oficial.
+- Estados reais confirmados por MCP, proteção contra solicitações duplicadas e aprovações pendentes.
+- Conversas importadas podem encaminhar tarefas a destinos autorizados, sem fingir conexão.
+
 ## v1.7.0
 - Descoberta opt-in de sessões Work/Codex locais pela API oficial de metadados, sem importar mensagens.
 - Hooks globais opcionais do Codex e Claude Code para registrar novas sessões, retomadas, agentes e atividades reais.

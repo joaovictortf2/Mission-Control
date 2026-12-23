@@ -1,13 +1,13 @@
 # Mission Control
 
-**Central independente de agentes | v1.7.0**
+**Central independente de agentes | v1.8.0**
 
 Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefas e decisões em uma única janela, sem precisar manter Claude ou ChatGPT aberto.
 
 ## Instalação rápida (Windows)
 
 1. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/).
-2. Baixe [Instalar-Mission-Control-v1.7.0.bat](installers/Instalar-Mission-Control-v1.7.0.bat) usando a opção de download do GitHub.
+2. Baixe [Instalar-Mission-Control-v1.8.0.bat](installers/Instalar-Mission-Control-v1.8.0.bat) usando a opção de download do GitHub.
 3. Feche o Mission Control anterior. Se for configurar Claude ou Codex, feche também as sessões dessas plataformas.
 4. Execute o BAT e confirme a extração. O banco existente na pasta de instalação não é substituído.
 5. Escolha se deseja instalar o componente opcional pywebview (requer internet e WebView2). Sem ele, a central abre em uma janela de aplicativo do Edge/Chrome sem abas.
@@ -15,7 +15,7 @@ Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefa
 7. Selecione apenas as integrações desejadas: Claude Desktop, Codex CLI local e/ou hooks do Claude Code.
 8. Abra pelo atalho **Mission Control** ou por `Abrir-Mission-Control.bat`. Não precisa abrir nenhuma IA.
 
-O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.7.0.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
+O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.8.0.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
 
 ## Plataformas
 
@@ -54,6 +54,16 @@ A opção do instalador usa `codex mcp add` para registrar o servidor local sem 
 
 Abra **Importar atualização de outra conversa**, copie o prompt para a conversa do ChatGPT, cole o JSON devolvido no painel e confirme. A importação registra apenas atualizações declaradas no JSON. A conversa importada não recebe perguntas ou consultas da central. Uma integração automática com o ChatGPT na web exigirá um servidor MCP remoto autorizado (ou túnel MCP seguro), autenticação e permissões do plano; esta versão não expõe o banco na internet.
 
+## Quadro de tarefas: atribuir e executar
+
+Na janela independente, arraste um cartão de **Pendentes** ou **Bloqueadas** para **Em andamento**, ou sobre a estação de um agente. Também pode clicar **Executar** no cartão. Confirme a conversa e o responsável na janela de confirmação. Se a origem for uma conversa importada, escolha uma sessão Claude ou Work/Codex realmente conectada; somente o título e os identificadores da tarefa serão disponibilizados ao destinatário.
+
+A solicitação é guardada na fila persistente. Se o alvo for uma sessão local descoberta pela API do Codex, a central tenta encaminhar o comando usando `codex queue --thread ... --resume`. Isso pode acordar a sessão, mas não garante que o agente começou; exige o CLI e um daemon local compatíveis. O agente usa MCP `detalhar_execucao` para obter a tarefa, e `atualizar_execucao` para confirmar o início, bloqueio ou conclusão.
+
+No Claude, o coordenador consulta `consultar_execucoes` ou o campo `executions` de `consultar_solicitacoes`. Se ele estiver inativo ou desconectado, a tarefa aguarda sua próxima consulta. Ele deve delegar ao agente responsável indicado e reportar o estado real. Não se tenta acordar conversas Claude na nuvem por mecanismos não autorizados.
+
+A tarefa original não muda de coluna até o agente confirmar; pedidos ativos duplicados são rejeitados. A execução não substitui aprovações pendentes e uma tarefa bloqueada com decisão pendente não é retomada automaticamente. Não é possível arrastar tarefas concluídas para fingir nova execução.
+
 ## Como abrir a central
 
 - **Janela própria:** atalho Mission Control na área de trabalho, ou `Abrir-Mission-Control.bat` em `%LOCALAPPDATA%\MissionControlClaude`.
@@ -65,7 +75,7 @@ O painel consulta o banco de dados local a cada cinco segundos enquanto aberto. 
 
 Envie o seguinte prompt **em cada conversa que deseja monitorar**:
 
-> Utilize o Mission Control como central de gerenciamento deste projeto. Registre o estado real dos agentes e tarefas com sincronizar_escritorio, usando project estável, session único e permanente para esta conversa e conversation_title legível. Preserve os IDs dos agentes e tarefas ao retomar a conversa. Atualize ao iniciar, delegar, concluir, bloquear ou trocar tarefas. Registre perguntas e solicitações de aprovação com registrar_pergunta; consulte minhas decisões com consultar_respostas e confirme_recebimento. Consulte também as solicitações enviadas pelo usuário com consultar_solicitacoes e responda com responder_solicitacao. Consulte as filas durante a execução e antes de retomar etapas bloqueadas. Não invente atividades nem leia dados de outras conversas.
+> Utilize o Mission Control como central de gerenciamento deste projeto. Registre o estado real dos agentes e tarefas com sincronizar_escritorio, usando project estável, session único e permanente para esta conversa e conversation_title legível. Preserve os IDs dos agentes e tarefas ao retomar a conversa. Atualize ao iniciar, delegar, concluir, bloquear ou trocar tarefas. Registre perguntas e solicitações de aprovação com registrar_pergunta; consulte minhas decisões com consultar_respostas e confirme_recebimento. Consulte também as solicitações enviadas pelo usuário com consultar_solicitacoes e responda com responder_solicitacao. Consulte também consultar_execucoes e o campo executions de consultar_solicitacoes; ao iniciar, concluir ou bloquear uma execução solicitada, use atualizar_execucao com o ID recebido. Delegue ao responsável indicado. Consulte as filas durante a execução e antes de retomar etapas bloqueadas. Não invente atividades nem leia dados de outras conversas.
 
 **Atalhos de teclado:** Enter envia a mensagem nos campos de resposta e consulta; Shift+Enter cria uma nova linha. Enter envia uma resposta textual por padrão, sem aprovar ou recusar automaticamente. Caso tenha escolhido deliberadamente Aprovar ou Recusar, Enter na etapa de confirmação confirma a escolha.
 

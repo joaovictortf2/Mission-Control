@@ -1,5 +1,5 @@
 """Janela local do Mission Control. Somente loopback, com token de sessao."""
-import sys, pathlib, json, os, time, secrets, subprocess, threading, urllib.request, webbrowser, hmac, csv, ctypes, hashlib
+import sys, pathlib, json, os, time, secrets, subprocess, threading, urllib.request, webbrowser, hmac, csv, ctypes, hashlib, re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import server
 import discovery
@@ -8,11 +8,31 @@ STATE=ROOT/'window-state.json'
 AUTO_OPEN=ROOT/'auto-open.flag'
 BROWSER_PROFILE=ROOT/'browser-profile'
 IDLE_TIMEOUT=900
-WINDOW_VERSION='1.7.0'
+WINDOW_VERSION='1.8.0'
 def local_snapshot(_):
     return dict(server.snapshot(),discovery=dict(discovery.STATUS))
 
+def dispatch_task(args):
+    result=server.request_task_execution(args)
+    ident=result['dispatch_id'];thread=result['target_session']
+    if result['local_wake'] and re.fullmatch(r'(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|thr_[A-Za-z0-9_-]{1,90})',thread):
+        exe=discovery.executable()
+        if exe:
+            # Fixed prompt and validated identifiers only: no shell interpolation of task title.
+            message='Mission Control: execute a solicitacao '+ident+'. Use a ferramenta MCP detalhar_execucao com dispatch_id '+ident+' e atualizar_execucao para confirmar inicio e conclusao. Respeite as permissoes e aprovacoes pendentes.'
+            try:
+                response=subprocess.run([exe,'queue','--thread',thread,'--message',message,'--resume'],capture_output=True,text=True,timeout=15,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                queued=response.returncode==0
+                detail='Comando colocado na fila do Codex; aguardando confirmacao de inicio.' if queued else 'Envio direto indisponivel; solicitacao mantida na fila MCP.'
+                server.set_dispatch_transport(ident,queued,detail)
+                result.update(state='queued' if queued else 'requested',message=detail)
+            except (OSError,subprocess.SubprocessError):
+                server.set_dispatch_transport(ident,False,'Envio direto nao confirmado; nao repita automaticamente. Consulte a fila MCP.')
+                result['message']='Solicitacao registrada; envio direto nao confirmado.'
+    return result
+
 ALLOWED={
+    'solicitar_execucao_tarefa':dispatch_task,
     'consultar_progresso':local_snapshot,
     'importar_escritorio':server.import_office,
     'responder_pergunta':server.answer_question,

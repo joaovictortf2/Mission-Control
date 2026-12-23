@@ -26,6 +26,8 @@ def connect():
     c.execute('''CREATE TABLE IF NOT EXISTS coordinator_dismissals (
         project TEXT NOT NULL, session TEXT NOT NULL, request_id TEXT NOT NULL,
         dismissed REAL NOT NULL, PRIMARY KEY(project,session,request_id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS task_dispatches (id TEXT PRIMARY KEY, project TEXT NOT NULL, session TEXT NOT NULL, task_id TEXT NOT NULL, title TEXT NOT NULL, target_project TEXT NOT NULL, target_session TEXT NOT NULL, target_agent TEXT NOT NULL, target_name TEXT NOT NULL, target_platform TEXT NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL, transport TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL)''')
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_active_dispatch ON task_dispatches(project,session,task_id) WHERE state IN ('requested','queued','working')")
     c.execute('CREATE TABLE IF NOT EXISTS discovered_sessions (session TEXT PRIMARY KEY, project TEXT NOT NULL, title TEXT NOT NULL, updated REAL NOT NULL)')
     try:
         with c: yield c
@@ -70,6 +72,7 @@ def snapshot():
     projects={}
     with connect() as c:
         rows=c.execute('SELECT ts,data FROM events ORDER BY id').fetchall()
+        dispatches=[dict(row) for row in c.execute('SELECT * FROM task_dispatches ORDER BY created DESC')]
         discovered=[dict(row) for row in c.execute('SELECT * FROM discovered_sessions')]
         questions=[dict(row) for row in c.execute('SELECT * FROM questions ORDER BY created DESC')]
         requests=[dict(row) for row in c.execute('SELECT r.* FROM coordinator_requests r WHERE NOT EXISTS (SELECT 1 FROM coordinator_dismissals d WHERE d.project=r.project AND d.session=r.session AND d.request_id=r.request_id) ORDER BY r.created DESC')]
@@ -114,6 +117,10 @@ def snapshot():
             p=projects.setdefault(item['project'],{'id':item['project'],'name':pathlib.Path(item['project']).name or item['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
             if item['session'] not in p['conversations']:
                 p['conversations'][item['session']]={'id':item['session'],'title':item['title'] or ('Trabalho '+item['session'][-8:]),'updated':item['updated'],'platform':'codex','discovered_only':True}
+    for d in reversed(dispatches):
+        p=projects.get(d['project'])
+        if p and d['task_id'] in p['tasks']:
+            p['tasks'][d['task_id']]['dispatch']={k:d[k] for k in ('id','state','target_name','target_project','target_session','transport','detail','updated')}
     out=[]
     for p in projects.values():
         for a in p['agents'].values():
@@ -189,7 +196,7 @@ def query_fields(args,*keys):
     values=[]
     for k in keys:
         v=args.get(k)
-        limit=4000 if k in ('question','response') else 500 if k=='project' else 100
+        limit=4000 if k in ('question','response') else 500 if k in ('project','target_project') else 100
         if not isinstance(v,str) or not v.strip() or len(v)>limit:raise ValueError('Campo invalido: '+k)
         values.append(v.strip())
     return values
@@ -272,6 +279,79 @@ def reply_coordinator_request(args):
             raise ValueError('Consulta inexistente ou ja respondida.')
     return {'ok':True,'request_id':rid}
 
+def request_task_execution(args):
+    """Called only by the authenticated independent dashboard after user confirmation."""
+    project,session,task_id,target_project,target_session=query_fields(args,'project','session','task_id','target_project','target_session')
+    # Task identifiers include a session prefix and can be longer than ordinary IDs.
+    # query_fields above validates the basic fields; raw task ID is reconstructed from scope.
+    data=snapshot()
+    source=next((p for p in data['projects'] if p['id']==project),None)
+    task=next((t for t in (source or {}).get('tasks',[]) if t['id']==session+':'+task_id and t['session']==session),None)
+    if not task or task['status'] not in ('todo','blocked'):raise ValueError('A tarefa nao esta pendente ou bloqueada.')
+    if task['status']=='blocked' and any(not q['decision'] and q['session']==session and (not task.get('agent') or task['agent']==session+':'+q['agent']) for q in source['questions']):
+        raise ValueError('Responda a decisao pendente antes de retomar esta tarefa.')
+    dest=next((p for p in data['projects'] if p['id']==target_project),None)
+    conv=next((c for c in (dest or {}).get('conversations',[]) if c['id']==target_session),None)
+    if not conv or conv['platform'] not in ('claude','codex'):raise ValueError('Escolha uma conversa conectada Claude ou Work/Codex.')
+    target_agent=args.get('target_agent','')
+    if not isinstance(target_agent,str) or len(target_agent)>201:raise ValueError('Agente invalido.')
+    owner=next((a for a in dest['agents'] if a['id']==target_agent and a['session']==target_session),None)
+    if target_agent and not owner:raise ValueError('Agente nao pertence a conversa escolhida.')
+    name=owner['name'] if owner else 'Coordenador'
+    ident=uuid.uuid4().hex
+    now=time.time()
+    with connect() as c:
+        c.execute('BEGIN IMMEDIATE')
+        if c.execute("SELECT 1 FROM task_dispatches WHERE project=? AND session=? AND task_id=? AND state IN ('requested','queued','working')",(project,session,task['id'])).fetchone():
+            raise ValueError('Ja existe uma solicitacao ativa para esta tarefa.')
+        c.execute('INSERT INTO task_dispatches VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(ident,project,session,task['id'],task['title'],target_project,target_session,target_agent,name,conv['platform'],'requested','Aguardando recebimento pelo coordenador.','mcp',now,now))
+        # Only an ID returned by the official local discovery API can be awakened automatically.
+        local=conv['platform']=='codex' and c.execute('SELECT 1 FROM discovered_sessions WHERE session=?',(target_session,)).fetchone() is not None
+    return {'ok':True,'dispatch_id':ident,'state':'requested','local_wake':local,'target_session':target_session}
+
+def set_dispatch_transport(ident,queued,detail):
+    with connect() as c:
+        c.execute("UPDATE task_dispatches SET state=?,transport=?,detail=?,updated=? WHERE id=? AND state='requested'",
+                    ('queued' if queued else 'requested','codex_queue' if queued else 'mcp',detail,time.time(),ident))
+
+def execution_requests(args):
+    project,session=query_fields(args,'project','session')
+    with connect() as c:
+        return {'executions':[dict(row) for row in c.execute("SELECT * FROM task_dispatches WHERE target_project=? AND target_session=? AND target_platform=? AND state IN ('requested','queued','working') ORDER BY created",(project,session,PLATFORM))]}
+
+def execution_detail(args):
+    ident,=query_fields(args,'dispatch_id')
+    with connect() as c:
+        row=c.execute('SELECT * FROM task_dispatches WHERE id=? AND target_platform=?',(ident,PLATFORM)).fetchone()
+        if not row:raise ValueError('Solicitacao nao encontrada para esta plataforma.')
+        return dict(row)
+
+def report_execution(args):
+    ident,project,session,status=query_fields(args,'dispatch_id','project','session','status')
+    detail=args.get('detail','')
+    if not isinstance(detail,str) or not detail.strip() or len(detail)>1000:raise ValueError('Descreva o estado real da execucao (ate 1000 caracteres).')
+    if status not in ('working','done','blocked'):raise ValueError('Status de execucao invalido.')
+    source_snapshot=snapshot()
+    with connect() as c:
+        c.execute('BEGIN IMMEDIATE')
+        d=c.execute('SELECT * FROM task_dispatches WHERE id=? AND target_project=? AND target_session=? AND target_platform=?',(ident,project,session,PLATFORM)).fetchone()
+        if not d:raise ValueError('Solicitacao nao pertence a esta conversa.')
+        if d['state']=='done' or d['state']=='blocked':raise ValueError('Solicitacao ja encerrada.')
+        if status=='done' and d['state']!='working':raise ValueError('Confirme o inicio real antes de concluir.')
+        c.execute('UPDATE task_dispatches SET state=?,detail=?,updated=? WHERE id=?',(status,detail.strip(),time.time(),ident))
+        # Never fabricate the activity of an agent. Update only the task and preserve its original assignment.
+        rawid=d['task_id'][len(d['session'])+1:]
+        p=next((p for p in source_snapshot['projects'] if p['id']==d['project']),None)
+        t=next((t for t in (p or {}).get('tasks',[]) if t['id']==d['task_id']),None)
+        if not t:raise ValueError('Tarefa original nao encontrada.')
+        assignee=t['agent'][len(d['session'])+1:] if t.get('agent','').startswith(d['session']+':') else ''
+        if d['project']==project and d['session']==session and d['target_agent']:
+            assignee=d['target_agent'][len(session)+1:]
+        origin=next((x for x in p['conversations'] if x['id']==d['session']),{})
+        evt={'project':d['project'],'session':d['session'],'kind':'office_task','task':rawid,'title':d['title'],'task_status':status,'agent':assignee,'source':'execution','platform':origin.get('platform','claude')}
+        c.execute('INSERT INTO events(ts,data) VALUES (?,?)',(time.time(),json.dumps(evt,ensure_ascii=False)))
+    return {'ok':True,'state':status}
+
 def tool(name,desc,props=None,required=None,ui=False):
     t={'name':name,'description':desc,'inputSchema':{'type':'object','properties':props or {},'required':required or []}}
     if ui: t['_meta']={'ui':{'resourceUri':URI}}
@@ -313,7 +393,10 @@ TOOLS=[
     {**tool('dispensar_resposta_coordenador','Somente interface: retira da lista a consulta respondida escolhida pelo usuario, sem alterar a resposta original.',{
         **{k:{'type':'string'} for k in ['project','session','request_id']}
     },['project','session','request_id']), '_meta':{'ui':{'resourceUri':URI,'visibility':['app']}}},
-    tool('consultar_solicitacoes','Consulta mensagens e perguntas enviadas pelo usuario para o coordenador desta conversa. Consulte ao retomar e nos marcos do trabalho. Nao leia mensagens de outras conversas.',{
+    tool('consultar_execucoes','Lista tarefas solicitadas pelo usuario para esta conversa. Leia e execute conforme permissoes; confirme o inicio real com atualizar_execucao.',{k:{'type':'string'} for k in ['project','session']},['project','session']),
+    tool('detalhar_execucao','Consulta a tarefa identificada pelo ID de solicitacao recebido do Mission Control. Nao acesse IDs de outras conversas.',{'dispatch_id':{'type':'string'}},['dispatch_id']),
+    tool('atualizar_execucao','Confirma o estado REAL de uma solicitacao: working ao iniciar, done ao concluir, blocked se impedida. Respeite permissoes e decisoes pendentes.',{**{k:{'type':'string'} for k in ['dispatch_id','project','session','detail']},'status':{'type':'string','enum':['working','done','blocked']}},['dispatch_id','project','session','status','detail']),
+    tool('consultar_solicitacoes','Consulta mensagens e perguntas enviadas pelo usuario para o coordenador desta conversa. Consulte ao retomar e nos marcos do trabalho; verifique tambem executions e confirme execucao real com atualizar_execucao. Nao leia mensagens de outras conversas.',{
         'project':{'type':'string'},'session':{'type':'string'}
     },['project','session']),
     tool('responder_solicitacao','Registra para o usuario a resposta factual do coordenador a uma consulta da sua conversa.',{
@@ -330,7 +413,7 @@ def result(data): return {'content':[{'type':'text','text':json.dumps(data,ensur
 
 def dispatch(method,p):
     if method=='initialize':
-        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.7.0'}}
+        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.8.0'}}
     if method=='ping': return {}
     if method=='tools/list':
         return {'tools':[t for t in TOOLS if not (PLATFORM=='codex' and t.get('_meta',{}).get('ui',{}).get('visibility')==['app'])]}
@@ -351,7 +434,10 @@ def dispatch(method,p):
         if n=='confirmar_recebimento': return result(acknowledge_answer(a))
         if n=='enviar_consulta_coordenador': return result(send_coordinator_request(a))
         if n=='dispensar_resposta_coordenador': return result(dismiss_coordinator_reply(a))
-        if n=='consultar_solicitacoes': return result(get_coordinator_requests(a))
+        if n=='consultar_solicitacoes': return result(dict(get_coordinator_requests(a),**execution_requests(a)))
+        if n=='consultar_execucoes': return result(execution_requests(a))
+        if n=='detalhar_execucao': return result(execution_detail(a))
+        if n=='atualizar_execucao': return result(report_execution(a))
         if n=='responder_solicitacao': return result(reply_coordinator_request(a))
         if n=='registrar_agente':
             required=['project','session','agent','name','status','activity']
@@ -390,7 +476,7 @@ if __name__=='__main__':
             raw=json.load(sys.stdin);hook(raw)
             if '--auto-context' in sys.argv and isinstance(raw,dict) and raw.get('hook_event_name')=='SessionStart' and raw.get('session_id'):
                 scope=json.dumps({'project':short(raw.get('cwd') or 'Projeto local',500),'session':short(raw.get('session_id'),100)},ensure_ascii=False)
-                note='Mission Control: esta sessao de trabalho foi registrada. Se as ferramentas MCP mission-control estiverem disponiveis, use o escopo '+scope+' com sincronizar_escritorio (IDs reais dos agentes; coordenador = ID da sessao), registrar_pergunta, consultar_respostas e consultar_solicitacoes. Atualize atividades verificadas nos marcos; nunca invente agentes nem decisões. Nao use dados de outras conversas. Respeite a aprovacao do usuario.'
+                note='Mission Control: esta sessao de trabalho foi registrada. Se as ferramentas MCP mission-control estiverem disponiveis, use o escopo '+scope+' com sincronizar_escritorio (IDs reais dos agentes; coordenador = ID da sessao), registrar_pergunta, consultar_respostas, consultar_solicitacoes e consultar_execucoes (atualizar_execucao confirma inicio e conclusao). Atualize atividades verificadas nos marcos; nunca invente agentes nem decisões. Nao use dados de outras conversas. Respeite a aprovacao do usuario.'
                 print(json.dumps({'hookSpecificOutput':{'hookEventName':'SessionStart','additionalContext':note}},ensure_ascii=True))
         except Exception as ex: print('Mission Control:',ex,file=sys.stderr)
     elif '--snapshot' in sys.argv: print(json.dumps(snapshot(),ensure_ascii=True))
