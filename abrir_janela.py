@@ -7,7 +7,7 @@ STATE=ROOT/'window-state.json'
 AUTO_OPEN=ROOT/'auto-open.flag'
 BROWSER_PROFILE=ROOT/'browser-profile'
 IDLE_TIMEOUT=900
-WINDOW_VERSION='1.5.4'
+WINDOW_VERSION='1.5.5'
 ALLOWED={
     'consultar_progresso':lambda a:server.snapshot(),
     'responder_pergunta':server.answer_question,

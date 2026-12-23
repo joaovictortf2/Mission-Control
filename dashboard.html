@@ -114,6 +114,12 @@ const qKey=q=>JSON.stringify([q.project,q.session,q.question_id]);
 const decisionText={approve:'Aprovar',reject:'Recusar',reply:'Responder'};
 const historyDecisionText={approve:'Aprovada',reject:'Recusada',reply:'Respondida'};
 const fmtQuestionDate=t=>t?new Date(t*1000).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'';
+// Plain Enter sends; Shift+Enter inserts a line. Ignore composition and other shortcuts.
+function enterToSend(event,send){
+ if(event.key!=='Enter'||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey||event.isComposing||event.keyCode===229)return;
+ event.preventDefault();
+ if(!event.repeat)return send();
+}
 function renderInbox(allQuestions){
  const signature=JSON.stringify([inboxView,mode,connected,allQuestions,[...questionDecisions],[...sendingQuestions],[...questionErrors]]);
  if(signature===inboxSignature)return;
@@ -132,17 +138,29 @@ function renderInbox(allQuestions){
    let k=qKey(q),draft=questionDrafts.get(k)||'',choice=questionDecisions.get(k),busy=sendingQuestions.has(k),disabled=mode!=='real'||!connected||busy;
    let badge=q.decision?(q.received?'Recebida pelo coordenador':'Resposta registrada'):'Aguardando sua decisão';
    let actions=q.decision?'<div class="history-answer '+(historyDecisionText[q.decision]?esc(q.decision):'')+'"><strong>'+esc(historyDecisionText[q.decision]||q.decision)+'</strong><p>'+esc(q.response||'Sem justificativa adicional.')+'</p>'+(q.answered?'<small class="history-meta">Resposta em '+esc(fmtQuestionDate(q.answered))+'</small>':'')+(q.received?'<small class="history-meta">Recebida em '+esc(fmtQuestionDate(q.received))+'</small>':'')+'</div>':
-      '<textarea data-draft="'+i+'" aria-label="Resposta ou justificativa" placeholder="Escreva uma resposta ou justificativa (opcional para aprovar ou recusar)" maxlength="4000" '+(disabled?'disabled':'')+'>'+esc(draft)+'</textarea>'+
+      '<textarea data-draft="'+i+'" aria-label="Resposta ou justificativa" placeholder="Escreva uma resposta ou justificativa (opcional para aprovar ou recusar)" maxlength="4000" '+(disabled?'disabled':'')+'>'+esc(draft)+'</textarea><small class="muted">Enter envia · Shift+Enter quebra linha</small>'+
       (choice?'<div class="q-confirm"><strong>Confirmar '+esc(decisionText[choice].toLowerCase())+'?</strong><small>'+esc(q.projectName+' · '+q.conversation+' · '+q.agent_name)+'</small><div class="q-actions"><button data-q-confirm="'+i+'" '+(disabled?'disabled':'')+'>Confirmar decisão</button><button data-q-cancel="'+i+'" '+(disabled?'disabled':'')+'>Cancelar</button></div></div>':
         '<div class="q-actions"><button class="q-approve" data-q-choice="'+i+'" data-decision="approve" '+(disabled?'disabled':'')+'>Aprovar</button><button class="q-reject" data-q-choice="'+i+'" data-decision="reject" '+(disabled?'disabled':'')+'>Recusar</button><button data-q-choice="'+i+'" data-decision="reply" '+(disabled?'disabled':'')+'>Responder</button></div>')+
        (questionErrors.has(k)?'<small class="inbox-status">'+esc(questionErrors.get(k))+'</small>':'');
    return '<article class="question"><div class="question-head"><strong>'+esc(q.agent_name)+'</strong><span class="inbox-status">'+esc(badge)+'</span></div><span class="conversation-label">'+esc(q.projectName+' · '+q.conversation+' · '+q.question_id)+'</span><p>'+esc(q.question)+'</p>'+actions+'</article>';
  }).join(''):empty(inboxView==='history'?'Nenhuma pergunta respondida neste escopo.':'Nenhuma pergunta pendente neste escopo.');
- document.querySelectorAll('[data-draft]').forEach(el=>el.oninput=()=>questionDrafts.set(qKey(questions[Number(el.dataset.draft)]),el.value));
+ document.querySelectorAll('[data-draft]').forEach(el=>{
+   const q=questions[Number(el.dataset.draft)],k=qKey(q);
+   el.oninput=()=>questionDrafts.set(k,el.value);
+   el.onkeydown=event=>enterToSend(event,()=>{
+     questionDrafts.set(k,el.value);
+     // Without a deliberate approval/rejection choice, Enter sends a text reply only.
+     return submitQuestion(q,questionDecisions.get(k)||'reply',el.value);
+   });
+ });
  document.querySelectorAll('[data-q-choice]').forEach(el=>el.onclick=()=>{let q=questions[Number(el.dataset.qChoice)],k=qKey(q);questionErrors.delete(k);questionDecisions.set(k,el.dataset.decision);renderInbox(allQuestions)});
  document.querySelectorAll('[data-q-cancel]').forEach(el=>el.onclick=()=>{let k=qKey(questions[Number(el.dataset.qCancel)]);questionDecisions.delete(k);questionErrors.delete(k);renderInbox(allQuestions)});
- document.querySelectorAll('[data-q-confirm]').forEach(el=>el.onclick=async()=>{
-   let q=questions[Number(el.dataset.qConfirm)],k=qKey(q),decision=questionDecisions.get(k),response=questionDrafts.get(k)||'';
+ document.querySelectorAll('[data-q-confirm]').forEach(el=>el.onclick=()=>{
+   const q=questions[Number(el.dataset.qConfirm)],k=qKey(q);
+   return submitQuestion(q,questionDecisions.get(k),questionDrafts.get(k)||'');
+ });
+ async function submitQuestion(q,decision,response){
+   const k=qKey(q);
    if(mode!=='real'||!connected||q.decision||!decision||sendingQuestions.has(k))return;
    if(decision==='reply'&&!response.trim()){questionErrors.set(k,'Digite sua resposta antes de confirmar.');renderInbox(allQuestions);return}
    sendingQuestions.add(k);questionErrors.delete(k);renderInbox(allQuestions);
@@ -152,7 +170,7 @@ function renderInbox(allQuestions){
      questionDrafts.delete(k);questionDecisions.delete(k);await refresh();
    }catch(e){questionErrors.set(k,'Não foi possível confirmar a resposta. Atualize e tente novamente.')}
    finally{sendingQuestions.delete(k);inboxSignature='';render()}
- });
+ }
 }
 const coordinatorDrafts=new Map(),coordinatorBusy=new Set(),coordinatorErrors=new Map();
 let coordinatorSignature='';
@@ -171,7 +189,7 @@ function renderCoordinator(requests){
  coordinatorSignature=signature;
  $('coordinatorScope').textContent=chosen?chosen.title:'Selecione uma conversa';
  let disabled=mode!=='real'||!connected||!chosen||coordinatorBusy.has(key);
- let compose=chosen?'<div class="coord-compose"><small>'+esc(chosen.projectName+' · '+chosen.title)+'</small><textarea id="coordinatorMessage" maxlength="4000" placeholder="Pergunte o andamento, solicite uma revisão ou peça uma atualização.">'+esc(coordinatorDrafts.get(key)||'')+'</textarea><div class="q-actions"><button class="q-approve" id="sendCoordinator" '+(disabled?'disabled':'')+'>Enviar ao coordenador</button><button id="askStatus" '+(disabled?'disabled':'')+'>Solicitar atualização</button></div><small>O coordenador recebe a consulta ao verificar a fila do próprio escritório.</small>'+(coordinatorErrors.has(key)?'<small class="inbox-status">'+esc(coordinatorErrors.get(key))+'</small>':'')+'</div>':'<div class="empty">Selecione um escritório acima para enviar uma consulta à conversa correta.</div>';
+ let compose=chosen?'<div class="coord-compose"><small>'+esc(chosen.projectName+' · '+chosen.title)+'</small><textarea id="coordinatorMessage" maxlength="4000" placeholder="Pergunte o andamento, solicite uma revisão ou peça uma atualização.">'+esc(coordinatorDrafts.get(key)||'')+'</textarea><small class="muted">Enter envia · Shift+Enter quebra linha</small><div class="q-actions"><button class="q-approve" id="sendCoordinator" '+(disabled?'disabled':'')+'>Enviar ao coordenador</button><button id="askStatus" '+(disabled?'disabled':'')+'>Solicitar atualização</button></div><small>O coordenador recebe a consulta ao verificar a fila do próprio escritório.</small>'+(coordinatorErrors.has(key)?'<small class="inbox-status">'+esc(coordinatorErrors.get(key))+'</small>':'')+'</div>':'<div class="empty">Selecione um escritório acima para enviar uma consulta à conversa correta.</div>';
  let history=requests.length?'<div class="coord-thread">'+requests.map((r,i)=>'<article class="coord-message"><div class="question-head"><strong>'+esc(r.conversation)+'</strong><small>'+fmt(r.created)+'</small></div><span class="meta">'+esc(r.projectName)+'</span><p>'+esc(r.message)+'</p>'+(r.response?coordinatorReply(r,i):'<small class="inbox-status">Aguardando resposta do coordenador</small>')+'</article>').join('')+'</div>':'';
  $('coordinatorPanel').innerHTML=compose+history;
  document.querySelectorAll('[data-reply-dismiss]').forEach(button=>button.onclick=async()=>{
@@ -201,6 +219,7 @@ function renderCoordinator(requests){
     }catch(e){coordinatorErrors.set(key,'Não foi possível registrar a consulta. Tente novamente.')}
     finally{coordinatorBusy.delete(key);coordinatorSignature='';render()}
   };
+  input.onkeydown=event=>enterToSend(event,()=>{coordinatorDrafts.set(key,input.value);return send(input.value)});
   $('sendCoordinator').onclick=()=>send(coordinatorDrafts.get(key)||input.value);
   $('askStatus').onclick=()=>send('Qual é o andamento atual do projeto, incluindo agentes ativos, tarefas concluídas e bloqueios?');
  }
@@ -259,6 +278,6 @@ function receive(r){let s=r?.structuredContent;if(!s&&r?.content?.[0]?.text){try
 window.addEventListener('message',e=>{if(e.source!==parent)return;let m=e.data;if(!m||m.jsonrpc!=='2.0')return;if(m.id!=null&&pending.has(m.id)){let p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result)}else if(m.method==='ui/notifications/tool-result')receive(m.params);else if(m.method==='ui/resource-teardown'&&m.id!=null)parent.postMessage({jsonrpc:'2.0',id:m.id,result:{}},'*')});
 async function refresh(){if(connected){try{receive(await request('tools/call',{name:'consultar_progresso',arguments:{}}));return}catch{$('connection').textContent='Falha na atualização · tentando novamente'}}else if(mode==='real')render();else{$('update').textContent='Demonstração · '+fmt(Date.now()/1000)}}
 $('refresh').onclick=refresh;$('toggle').onclick=()=>{mode=mode==='demo'?'real':'demo';data=mode==='demo'?demo:real;projectId='';conversationId='';render();if(mode==='real')refresh()};
-async function start(){if(parent===window){if(!localToken)return;connected=true;mode='real';data=real;projectId='';conversationId='';$('notificationToggle').classList.remove('hidden');render();await refresh();setInterval(()=>{if(mode==='real')refresh()},5000);return;}try{await request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'Mission Control',version:'1.5.4'},appCapabilities:{}});notify('ui/notifications/initialized');connected=true;mode='real';data=real;projectId='';conversationId='';render();await refresh();setInterval(()=>{if(mode==='real')refresh()},5000);new ResizeObserver(()=>notify('ui/notifications/size-changed',{height:document.documentElement.scrollHeight,width:document.documentElement.scrollWidth})).observe(document.body)}catch{$('connection').textContent='Não foi possível conectar ao host MCP'}}
+async function start(){if(parent===window){if(!localToken)return;connected=true;mode='real';data=real;projectId='';conversationId='';$('notificationToggle').classList.remove('hidden');render();await refresh();setInterval(()=>{if(mode==='real')refresh()},5000);return;}try{await request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'Mission Control',version:'1.5.5'},appCapabilities:{}});notify('ui/notifications/initialized');connected=true;mode='real';data=real;projectId='';conversationId='';render();await refresh();setInterval(()=>{if(mode==='real')refresh()},5000);new ResizeObserver(()=>notify('ui/notifications/size-changed',{height:document.documentElement.scrollHeight,width:document.documentElement.scrollWidth})).observe(document.body)}catch{$('connection').textContent='Não foi possível conectar ao host MCP'}}
 render();start();
 </script></body></html>

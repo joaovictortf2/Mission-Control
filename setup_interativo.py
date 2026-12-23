@@ -55,7 +55,7 @@ def configure_auto_open(enable):
     except (OSError,subprocess.SubprocessError):print('Nao foi possivel configurar a abertura automatica. Use o atalho da central.')
 
 def main():
-    print('\nMISSION CONTROL v1.5.4 | Configuracao do Claude Desktop')
+    print('\nMISSION CONTROL v1.5.5 | Configuracao do Claude Desktop')
     print('Arquivos do programa: '+str(pathlib.Path(__file__).resolve().parent))
     print('O instalador preserva outros servidores MCP e cria backup da configuracao.')
     print('Nao utiliza internet e nao solicita permissao de administrador.')

@@ -2,6 +2,11 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## v1.5.5
+- Enter envia respostas textuais e consultas ao coordenador; Shift+Enter insere uma nova linha.
+- Aprovações e recusas mantêm a etapa explícita de confirmação.
+- Evita disparos repetidos e envio durante a composição de caracteres pelo teclado.
+
 ## v1.5.4
 - Mesas do escritório virtual exibem a atividade real em vez do status genérico de execução.
 - Perguntas pendentes por agente, projeto e conversa ganham prioridade visual; agentes livres aparecem como ociosos.

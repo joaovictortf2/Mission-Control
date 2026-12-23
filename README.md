@@ -1,6 +1,6 @@
 # Mission Control
 
-**Central de acompanhamento de agentes para Claude Desktop | v1.5.4**
+**Central de acompanhamento de agentes para Claude Desktop | v1.5.5**
 
 Um painel local para acompanhar escritórios de agentes, projetos e conversas, registrar decisões de aprovação, consultar coordenadores e receber avisos de atividade. Inclui dashboard, escritório virtual, mapa de delegações, Kanban e uma janela independente do navegador.
 
@@ -8,7 +8,7 @@ Um painel local para acompanhar escritórios de agentes, projetos e conversas, r
 
 1. Instale o [Claude Desktop](https://claude.com/download) e abra-o ao menos uma vez.
 2. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/) e confirme que `python` ou `py` funciona no terminal.
-3. Baixe o arquivo [Instalar-Mission-Control-v1.5.4.bat](installers/Instalar-Mission-Control-v1.5.4.bat) (no GitHub, use a opção de baixar o arquivo).
+3. Baixe o arquivo [Instalar-Mission-Control-v1.5.5.bat](installers/Instalar-Mission-Control-v1.5.5.bat) (no GitHub, use a opção de baixar o arquivo).
 4. Feche completamente o Claude Desktop, inclusive na bandeja do Windows.
 5. Execute o BAT e confirme a extração dos arquivos e o registro do servidor MCP.
 6. Caso use Claude Code local, informe a pasta do projeto quando solicitado. Para agentes na nuvem, pressione Enter para pular essa etapa.
@@ -34,6 +34,8 @@ O painel consulta o banco de dados local a cada cinco segundos enquanto aberto. 
 Envie o seguinte prompt **em cada conversa que deseja monitorar**:
 
 > Utilize o Mission Control como central de gerenciamento deste projeto. Registre o estado real dos agentes e tarefas com sincronizar_escritorio, usando project estável, session único e permanente para esta conversa e conversation_title legível. Preserve os IDs dos agentes e tarefas ao retomar a conversa. Atualize ao iniciar, delegar, concluir, bloquear ou trocar tarefas. Registre perguntas e solicitações de aprovação com registrar_pergunta; consulte minhas decisões com consultar_respostas e confirme_recebimento. Consulte também as solicitações enviadas pelo usuário com consultar_solicitacoes e responda com responder_solicitacao. Consulte as filas durante a execução e antes de retomar etapas bloqueadas. Não invente atividades nem leia dados de outras conversas.
+
+**Atalhos de teclado:** Enter envia a mensagem nos campos de resposta e consulta; Shift+Enter cria uma nova linha. Enter envia uma resposta textual por padrão, sem aprovar ou recusar automaticamente. Caso tenha escolhido deliberadamente Aprovar ou Recusar, Enter na etapa de confirmação confirma a escolha.
 
 Para uma decisão, use a seção **Perguntas e decisões** do painel, escolha Aprovar, Recusar ou Responder e confirme. A seção abre na aba **Pendentes**. Após confirmar, a pergunta sai da fila e passa para a aba **Histórico**, onde é possível consultar a pergunta, a decisão, a resposta, a data e a confirmação de recebimento pelo coordenador. Ambas as abas respeitam os filtros de projeto e conversa. A decisão fica registrada localmente; o coordenador deve consultar a resposta antes de executar qualquer ação.
 
