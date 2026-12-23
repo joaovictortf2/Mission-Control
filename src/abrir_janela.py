@@ -8,9 +8,9 @@ STATE=ROOT/'window-state.json'
 AUTO_OPEN=ROOT/'auto-open.flag'
 BROWSER_PROFILE=ROOT/'browser-profile'
 IDLE_TIMEOUT=900
-WINDOW_VERSION='1.8.1'
+WINDOW_VERSION='1.9.0'
 def local_snapshot(_):
-    return dict(server.snapshot(),discovery=dict(discovery.STATUS))
+    return dict(server.snapshot(),discovery=dict(discovery.STATUS),workspace_history=discovery.workspace_history(),workspace_available=bool(discovery.executable()))
 
 def dispatch_task(args):
     result=server.request_task_execution(args)
@@ -32,6 +32,7 @@ def dispatch_task(args):
     return result
 
 ALLOWED={
+    'enviar_instrucao_workspace':discovery.submit_workspace,
     'solicitar_execucao_tarefa':dispatch_task,
     'consultar_progresso':local_snapshot,
     'importar_escritorio':server.import_office,
@@ -101,6 +102,7 @@ def load_state():
     return None
 
 def serve():
+    discovery.recover_workspaces()
     http=ThreadingHTTPServer(('127.0.0.1',0),Handler)
     http.daemon_threads=True
     http.token=secrets.token_urlsafe(48)
@@ -114,7 +116,7 @@ def serve():
     threading.Thread(target=discovery.watch,args=(stop_discovery,),daemon=True).start()
     try:
         http.timeout=2
-        while time.monotonic()-http.last_access<IDLE_TIMEOUT:
+        while time.monotonic()-http.last_access<IDLE_TIMEOUT or discovery.ACTIVE_WORKSPACES:
             http.handle_request()
     finally:
         stop_discovery.set()

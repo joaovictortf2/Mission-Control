@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');const vm=require('node:vm');
+const html=fs.readFileSync(__dirname+'/../src/dashboard.html','utf8');
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];new vm.Script(script);
+const elements=new Map();
+const $=id=>{if(!elements.has(id)){const classes=new Set();elements.set(id,{value:'',innerHTML:'',textContent:'',classList:{add:c=>classes.add(c),remove:c=>classes.delete(c),toggle:(c,v)=>{if(v)classes.add(c);else classes.delete(c)},contains:c=>classes.has(c)},setAttribute(){}});}return elements.get(id)};
+const opts=[{key:'a',id:'a',title:'Primeira',projectName:'Projeto',platform:'codex',managed:true,agents:[]},{key:'b',id:'b',title:'Segunda',projectName:'Projeto',platform:'claude',agents:[]}];
+const window={scrollTo(){}};
+const context=vm.createContext({$,parent:window,window,document:{querySelectorAll:()=>[]},data:{projects:[],workspace_available:true,workspace_history:[{session:'a',message:'Mensagem A',reply:'<resposta>',state:'completed',created:1},{session:'b',message:'Segredo B',state:'running'}]},localToken:'verified',mode:'real',conversationId:'',projectId:'',platformId:'',selected:'',platformNames:{codex:'Codex',claude:'Claude'},compound:(p,id)=>JSON.stringify([p,id]),dot:()=>'',esc:s=>String(s??'').replaceAll('<','&lt;'),empty:s=>s,fmt:()=>'',conversations:()=>opts,render:()=>context.renderWorkspace(opts)});
+vm.runInContext(script.slice(script.indexOf('let workspacePage='),script.indexOf('render();start();')),context);
+context.renderWorkspace(opts);assert.equal($('workspaceDashboard').classList.contains('hidden'),true);
+context.selectConversation('a');assert.equal($('workspaceDashboard').classList.contains('hidden'),false);assert.equal($('workspacePanel').classList.contains('hidden'),false);assert.match($('workspaceHistory').innerHTML,/Mensagem A/);assert.match($('workspaceHistory').innerHTML,/&lt;resposta>/);assert.doesNotMatch($('workspaceHistory').innerHTML,/Segredo B/);
+context.selectConversation('b');assert.equal($('workspacePanel').classList.contains('hidden'),true);
+context.goWorkspace('home');assert.equal($('homeScreen').classList.contains('hidden'),false);
+$('conversationSearch').value='Segunda';context.renderConversationSidebar(opts);assert.doesNotMatch($('conversations').innerHTML,/Primeira/);assert.match($('conversations').innerHTML,/Segunda/);
+console.log('Workspace: home, conversation isolation, search, managed history and escaping passed.');

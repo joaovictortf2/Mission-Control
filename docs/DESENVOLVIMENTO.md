@@ -23,8 +23,8 @@ Os testes Python verificam armazenamento, integração, descoberta, execução d
 ## Gerar instalador
 
 ```powershell
-python installers/build_installer.py 1.8.1
-cmd /d /c installers\Instalar-Mission-Control-v1.8.1.bat /verificar
+python installers/build_installer.py 1.9.0
+cmd /d /c installers\Instalar-Mission-Control-v1.9.0.bat /verificar
 ```
 
 O gerador utiliza o cabeçalho do instalador 1.8.0 como base e gera um ZIP embutido com uma lista explícita de componentes, checksum SHA-256 e finais de linha CRLF. O manual é empacotado como `README.md` para consulta após a instalação. Não são incluídos bancos locais, testes, credenciais ou configurações pessoais.

@@ -29,6 +29,8 @@ def connect():
     c.execute('''CREATE TABLE IF NOT EXISTS task_dispatches (id TEXT PRIMARY KEY, project TEXT NOT NULL, session TEXT NOT NULL, task_id TEXT NOT NULL, title TEXT NOT NULL, target_project TEXT NOT NULL, target_session TEXT NOT NULL, target_agent TEXT NOT NULL, target_name TEXT NOT NULL, target_platform TEXT NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL, transport TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL)''')
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_active_dispatch ON task_dispatches(project,session,task_id) WHERE state IN ('requested','queued','working')")
     c.execute('CREATE TABLE IF NOT EXISTS discovered_sessions (session TEXT PRIMARY KEY, project TEXT NOT NULL, title TEXT NOT NULL, updated REAL NOT NULL)')
+    c.execute("CREATE TABLE IF NOT EXISTS workspace_sessions (session TEXT PRIMARY KEY, project TEXT NOT NULL, title TEXT NOT NULL, updated REAL NOT NULL, sandbox TEXT NOT NULL DEFAULT 'workspace-write')")
+    c.execute('CREATE TABLE IF NOT EXISTS workspace_turns (id TEXT PRIMARY KEY, session TEXT NOT NULL, message TEXT NOT NULL, reply TEXT NOT NULL, state TEXT NOT NULL, created REAL NOT NULL)')
     try:
         with c: yield c
     finally: c.close()
@@ -74,10 +76,14 @@ def snapshot():
         rows=c.execute('SELECT ts,data FROM events ORDER BY id').fetchall()
         dispatches=[dict(row) for row in c.execute('SELECT * FROM task_dispatches ORDER BY created DESC')]
         discovered=[dict(row) for row in c.execute('SELECT * FROM discovered_sessions')]
+        workspaces=[dict(row) for row in c.execute('SELECT * FROM workspace_sessions')]
         questions=[dict(row) for row in c.execute('SELECT * FROM questions ORDER BY created DESC')]
         requests=[dict(row) for row in c.execute('SELECT r.* FROM coordinator_requests r WHERE NOT EXISTS (SELECT 1 FROM coordinator_dismissals d WHERE d.project=r.project AND d.session=r.session AND d.request_id=r.request_id) ORDER BY r.created DESC')]
+    workspace_projects={w['session']:w['project'] for w in workspaces}
     for row in rows:
-        e=json.loads(row['data']); p=projects.setdefault(e['project'],{'id':e['project'],'name':pathlib.Path(e['project']).name or e['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
+        e=json.loads(row['data'])
+        if e.get('platform')=='codex' and e['session'] in workspace_projects:e['project']=workspace_projects[e['session']]
+        p=projects.setdefault(e['project'],{'id':e['project'],'name':pathlib.Path(e['project']).name or e['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
         sid=e['session']
         conv=p['conversations'].setdefault(sid,{'id':sid,'title':sid,'updated':row['ts'],'platform':e.get('platform','claude')})
         if e.get('conversation_title'): conv['title']=e['conversation_title']
@@ -109,6 +115,7 @@ def snapshot():
         if not unchanged: p['events'].append({'time':row['ts'],'agent':a['name'],'session':sid,'activity':e.get('activity','Atualização'),'status':a['status']})
     # Discovery lists metadata, never fabricates agent activity or coordinator access.
     for item in discovered:
+        if item['session'] in workspace_projects:continue
         matched=next((p for p in projects.values() if item['session'] in p['conversations'] and p['conversations'][item['session']]['platform']=='codex'),None)
         if matched:
             conv=matched['conversations'][item['session']]
@@ -117,6 +124,12 @@ def snapshot():
             p=projects.setdefault(item['project'],{'id':item['project'],'name':pathlib.Path(item['project']).name or item['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
             if item['session'] not in p['conversations']:
                 p['conversations'][item['session']]={'id':item['session'],'title':item['title'] or ('Trabalho '+item['session'][-8:]),'updated':item['updated'],'platform':'codex','discovered_only':True}
+    # Explicitly created workspaces survive discovery scans, including empty sessions.
+    for item in workspaces:
+        p=projects.setdefault(item['project'],{'id':item['project'],'name':pathlib.Path(item['project']).name or item['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
+        conv=p['conversations'].setdefault(item['session'],{'id':item['session'],'platform':'codex','updated':item['updated']})
+        conv.update(title=item['title'],managed=True,sandbox=item['sandbox'],updated=max(conv['updated'],item['updated']))
+        conv.pop('discovered_only',None)
     for d in reversed(dispatches):
         p=projects.get(d['project'])
         if p and d['task_id'] in p['tasks']:
@@ -413,7 +426,7 @@ def result(data): return {'content':[{'type':'text','text':json.dumps(data,ensur
 
 def dispatch(method,p):
     if method=='initialize':
-        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.8.1'}}
+        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.9.0'}}
     if method=='ping': return {}
     if method=='tools/list':
         return {'tools':[t for t in TOOLS if not (PLATFORM=='codex' and t.get('_meta',{}).get('ui',{}).get('visibility')==['app'])]}

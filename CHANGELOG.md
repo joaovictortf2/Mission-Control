@@ -2,6 +2,12 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## v1.9.0
+- Nova tela inicial com compositor, pasta de projeto e navegação lateral pesquisável.
+- Visões por conversa e consolidada, com tarefas, decisões e agentes isolados.
+- Criação e retomada de conversas próprias pelo app-server oficial do Codex local, sem elevação automática de permissões.
+- Instruções enviadas pela central e respostas recebidas ficam no histórico local; não importa transcrições externas.
+
 ## v1.8.1
 - Reorganiza o repositorio em `src/`, `tests/`, `installers/` e `docs/`.
 - Mantem os instaladores anteriores e separa o manual da documentacao de desenvolvimento.

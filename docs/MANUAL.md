@@ -1,13 +1,13 @@
 # Mission Control
 
-**Central independente de agentes | v1.8.1**
+**Central independente de agentes | v1.9.0**
 
 Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefas e decisões em uma única janela, sem precisar manter Claude ou ChatGPT aberto.
 
 ## Instalação rápida (Windows)
 
 1. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/).
-2. Baixe [Instalar-Mission-Control-v1.8.1.bat](https://github.com/joaovictortf2/Mission-Control/raw/refs/heads/main/installers/Instalar-Mission-Control-v1.8.1.bat) usando a opção de download do GitHub.
+2. Baixe [Instalar-Mission-Control-v1.9.0.bat](https://github.com/joaovictortf2/Mission-Control/raw/refs/heads/main/installers/Instalar-Mission-Control-v1.9.0.bat) usando a opção de download do GitHub.
 3. Feche o Mission Control anterior. Se for configurar Claude ou Codex, feche também as sessões dessas plataformas.
 4. Execute o BAT e confirme a extração. O banco existente na pasta de instalação não é substituído.
 5. Escolha se deseja instalar o componente opcional pywebview (requer internet e WebView2). Sem ele, a central abre em uma janela de aplicativo do Edge/Chrome sem abas.
@@ -15,9 +15,19 @@ Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefa
 7. Selecione apenas as integrações desejadas: Claude Desktop, Codex CLI local e/ou hooks do Claude Code.
 8. Abra pelo atalho **Mission Control** ou por `Abrir-Mission-Control.bat`. Não precisa abrir nenhuma IA.
 
-O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.8.1.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
+O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.9.0.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
 
 ## Plataformas
+
+### Espaço de trabalho e conversas
+
+Ao abrir a janela independente, a tela inicial oferece **Nova conversa**. A barra lateral lista todas as conversas registradas, com busca, filtros de projeto/plataforma, indicação de atividade e perguntas pendentes. Clique numa conversa para carregar o painel correspondente; escolha **Visão consolidada** para ver todos os projetos.
+
+Para iniciar uma conversa real diretamente pelo Mission Control, instale e autentique o Codex CLI no Windows (disponível no PATH), configure o MCP e, se desejar, os hooks. Informe uma pasta local existente e absoluta, um título opcional e a primeira instrução. Clique **Iniciar conversa** ou pressione Enter. A central usa o app-server local para criar a sessão e receber eventos; tarefas e subagentes só aparecem após relatos ou hooks reais. O próximo comando pode ser enviado no painel **Conversa com Codex** da mesma sessão após terminar o turno anterior. A central não inicia sessões externas já existentes nem cria novas conversas de Claude Cowork ou ChatGPT web; para elas use a integração ou importação anterior.
+
+As sessões criadas pela central solicitam o sandbox `workspace-write` (ou aceitam somente leitura quando o ambiente limita o acesso), sem solicitação de elevação automática (`never`). A central não aprova comandos fora do sandbox nem permissões nativas interativas; use o Codex original quando precisar dessas aprovações. As perguntas de negócio registradas pelo MCP continuam respondíveis no painel. A criação precisa de acesso autenticado do Codex e de versão compatível do app-server.
+
+Apenas as instruções digitadas diretamente na central e as respostas finais que ela recebe nessa execução são mantidas no SQLite local, para reabrir a conversa. Os textos desse histórico não são expostos pela consulta de progresso MCP. A descoberta passiva e os hooks continuam sem ler transcrições. Se a central for encerrada durante a execução, não presume conclusão: registra a situação como não confirmada quando reiniciar.
 
 | Plataforma | Integração |
 |---|---|
