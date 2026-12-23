@@ -1,13 +1,13 @@
 # Mission Control
 
-**Central independente de agentes | v1.6.1**
+**Central independente de agentes | v1.7.0**
 
 Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefas e decisões em uma única janela, sem precisar manter Claude ou ChatGPT aberto.
 
 ## Instalação rápida (Windows)
 
 1. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/).
-2. Baixe [Instalar-Mission-Control-v1.6.1.bat](installers/Instalar-Mission-Control-v1.6.1.bat) usando a opção de download do GitHub.
+2. Baixe [Instalar-Mission-Control-v1.7.0.bat](installers/Instalar-Mission-Control-v1.7.0.bat) usando a opção de download do GitHub.
 3. Feche o Mission Control anterior. Se for configurar Claude ou Codex, feche também as sessões dessas plataformas.
 4. Execute o BAT e confirme a extração. O banco existente na pasta de instalação não é substituído.
 5. Escolha se deseja instalar o componente opcional pywebview (requer internet e WebView2). Sem ele, a central abre em uma janela de aplicativo do Edge/Chrome sem abas.
@@ -15,15 +15,15 @@ Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefa
 7. Selecione apenas as integrações desejadas: Claude Desktop, Codex CLI local e/ou hooks do Claude Code.
 8. Abra pelo atalho **Mission Control** ou por `Abrir-Mission-Control.bat`. Não precisa abrir nenhuma IA.
 
-O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.6.1.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
+O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.7.0.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
 
 ## Plataformas
 
 | Plataforma | Integração |
 |---|---|
 | Claude Desktop/Cowork | MCP local; o coordenador reporta atividades e consulta a fila |
-| Claude Code | Hooks locais opcionais e MCP |
-| Codex local | MCP via CLI; o agente reporta atividades e consulta a fila |
+| Claude Code | Hooks globais ou por projeto (opcionais) e MCP |
+| Work / Codex local | Descoberta por metadados e hooks; MCP para relatos e consultas |
 | ChatGPT na web | Importação manual de JSON, sem sincronização ou entrega de consultas automática |
 
 O filtro de plataforma atua sobre agentes, conversas, tarefas, perguntas e atividades. Use o mesmo identificador de projeto para reunir conversas de diferentes plataformas e um ID de sessão exclusivo para cada conversa. Registros anteriores são identificados como Claude por compatibilidade.
@@ -31,6 +31,20 @@ O filtro de plataforma atua sobre agentes, conversas, tarefas, perguntas e ativi
 ### Atualizar um registro existente do Claude Desktop
 
 Feche completamente o Claude, o Mission Control e sessões de agentes. Se houver um MCP `mission-control` anterior, o instalador mostra os caminhos e pede autorização antes de atualizar. O JSON recebe backup e os outros MCPs e campos adicionais são preservados. Se o banco anterior tiver dados e o novo estiver vazio, é possível copiar a base com verificação SQLite, sem alterar o original. Se as duas bases contiverem dados, não há mesclagem automática: confirme manter a base nova ou cancele para preservar o registro antigo. Se precisar reparar somente o registro, execute `python instalar.py --desktop` na pasta do programa, com `--config CAMINHO` se houver mais de uma configuração.
+
+### Descoberta automática do Work no Windows
+
+Na instalação, confirme **Identificar sessões Work/Codex locais automaticamente**. É uma opção que usa o CLI Codex no PATH, o servidor local oficial e somente `thread/list` com filtro de fontes interativas gráficas (`appServer`, `vscode`), sem arquivados, sem subagentes como conversas e sem ler transcrições. A consulta ocorre a cada minuto enquanto a central estiver aberta. O nome é o título fornecido pela API; quando não existir, é exibido um ID curto. Sessões descobertas sem eventos ainda não têm agentes nem coordenador conectado.
+
+O instalador também adiciona hooks ao arquivo de usuário `%USERPROFILE%\.codex\hooks.json` (ou `CODEX_HOME`), preservando os hooks anteriores. Reabra o aplicativo e revise/autorize os hooks de Mission Control em suas configurações ou no comando `/hooks`. O instalador não ignora a etapa de confiança. Os hooks registram atividades de sessões de trabalho executadas pelo Codex local, inclusive CLI; conversas normais da nuvem do ChatGPT não são rastreadas. Não são guardados prompts, saídas, transcrições ou argumentos de ferramentas. Sessões de trabalho hospedadas exclusivamente na nuvem não são descobertas pela API local.
+
+Para habilitar/desabilitar a opção depois: `python instalar.py --work-auto` / `python instalar.py --work-off`. Os registros anteriores permanecem disponíveis.
+
+### Claude: detecção local e Cowork
+
+Confirme **Monitorar automaticamente todos os projetos Claude Code locais** para instalar hooks no arquivo de usuário do Claude Code, sem precisar configurar cada projeto. A opção `python instalar.py --claude-auto` habilita; `--claude-off` desabilita os hooks próprios, mantendo outros hooks. Retome as sessões para receber eventos.
+
+O Claude Cowork em nuvem não disponibiliza uma listagem pessoal de sessões por MCP local. A API de conformidade da Anthropic exige acesso organizacional autorizado. Para Cowork, mantenha a integração MCP e as instruções de sincronização do coordenador (uma vez por conversa ou nas instruções do projeto). Não é necessário importar JSON no Cowork conectado. Nenhuma base privada do Claude Desktop é vasculhada. Pedidos de aprovação nativos de uma plataforma devem ser respondidos nela; perguntas registradas pelo MCP continuam respondíveis na central.
 
 ### Codex
 

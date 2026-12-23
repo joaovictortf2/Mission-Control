@@ -1,5 +1,5 @@
 """Instala manualmente, com backup, sem apagar configurações existentes."""
-import argparse, json, pathlib, os, sys, datetime, shutil, subprocess, sqlite3, tempfile
+import argparse, json, pathlib, os, sys, datetime, shutil, subprocess, sqlite3, tempfile, shlex
 from contextlib import closing
 BASE=pathlib.Path(__file__).resolve().parent
 EVENTS=['SessionStart','SessionEnd','UserPromptSubmit','SubagentStart','SubagentStop','PreToolUse','PostToolUse','PostToolUseFailure','Stop','StopFailure','PermissionRequest','PermissionDenied','TeammateIdle','TaskCreated','TaskCompleted']
@@ -133,6 +133,55 @@ def codex():
     subprocess.run([executable,'mcp','add','mission-control','--',sys.executable,*args],check=True,timeout=30)
     print('Codex configurado. Reinicie as sessoes do Codex.')
 
+CODEX_EVENTS=['SessionStart','SessionEnd','UserPromptSubmit','SubagentStart','SubagentStop','PreToolUse','PostToolUse','Stop','Interrupt','PermissionRequest']
+
+def configure_auto_hooks(platform,enable=True):
+    if platform not in ('codex','claude'):raise ValueError('Plataforma invalida')
+    if platform=='codex':
+        path=pathlib.Path(os.environ.get('CODEX_HOME',str(pathlib.Path.home()/'.codex')))/'hooks.json'
+        events=CODEX_EVENTS
+        args=[str(BASE/'server.py'),'--hook','--platform','codex','--auto-context']
+        handler={'type':'command','command':shlex.join([pathlib.Path(sys.executable).as_posix(),pathlib.Path(args[0]).as_posix(),*args[1:]]),'timeout':3,'statusMessage':'Mission Control (monitoramento local)'}
+        if sys.platform=='win32':
+            quote=lambda x:"'"+str(x).replace("'","''")+"'"
+            handler['commandWindows']='& '+ ' '.join(quote(x) for x in [sys.executable,*args])
+    else:
+        path=pathlib.Path(os.environ.get('CLAUDE_CONFIG_DIR',str(pathlib.Path.home()/'.claude')))/'settings.json'
+        events=EVENTS
+        args=[str(BASE/'server.py'),'--hook','--platform','claude','--auto-context']
+        handler={'type':'command','command':sys.executable,'args':args,'timeout':5}
+    config=read(path)
+    hooks=config.setdefault('hooks',{})
+    if not isinstance(hooks,dict):raise ValueError('hooks deve ser um objeto JSON.')
+    changed=False
+    # Remove only handlers installed by this feature for this exact installation.
+    def owned(h):
+        if not isinstance(h,dict):return False
+        if platform=='codex':
+            return h.get('statusMessage')=='Mission Control (monitoramento local)' and '--auto-context' in h.get('command','') and pathlib.Path(args[0]).as_posix() in h.get('command','')
+        return h.get('args')==args
+    for event in events:
+        groups=hooks.get(event,[])
+        if not isinstance(groups,list):raise ValueError('Grupo de hooks invalido: '+event)
+        clean=[]
+        for group in groups:
+            if not isinstance(group,dict) or not isinstance(group.get('hooks'),list):raise ValueError('Hook invalido: '+event)
+            remaining=[h for h in group['hooks'] if not owned(h)]
+            if remaining!=group['hooks']:
+                changed=True
+                if remaining:clean.append(dict(group,hooks=remaining))
+            else:clean.append(group)
+        if enable:clean.append({'hooks':[handler]})
+        if clean!=groups:hooks[event]=clean;changed=True
+    if changed:write(path,config)
+    if platform=='codex':
+        flag=BASE/'work-discovery.flag'
+        if enable:flag.touch()
+        else:flag.unlink(missing_ok=True)
+        print('Descoberta de metadados Work local '+('ativada.' if enable else 'desativada.'))
+        if enable:print('Reabra o Codex/ChatGPT local; revise e autorize os hooks em /hooks ou nas configuracoes. Nenhuma confianca foi aprovada automaticamente.')
+    else:print('Hooks Claude Code local '+('ativados.' if enable else 'desativados.'))
+
 def project(directory):
     root=pathlib.Path(directory).expanduser().resolve()
     if not root.is_dir(): raise ValueError('Pasta de projeto não encontrada.')
@@ -145,8 +194,8 @@ def project(directory):
         if entry not in group: group.append(entry)
     write(path,config)
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--desktop',action='store_true');p.add_argument('--codex',action='store_true');p.add_argument('--projeto');p.add_argument('--config');p.add_argument('--localizar',action='store_true');a=p.parse_args()
-    if not a.desktop and not a.projeto and not a.localizar and not a.codex:p.print_help();sys.exit(1)
+    p=argparse.ArgumentParser();p.add_argument('--desktop',action='store_true');p.add_argument('--codex',action='store_true');p.add_argument('--work-auto',action='store_true');p.add_argument('--work-off',action='store_true');p.add_argument('--claude-auto',action='store_true');p.add_argument('--claude-off',action='store_true');p.add_argument('--projeto');p.add_argument('--config');p.add_argument('--localizar',action='store_true');a=p.parse_args()
+    if not a.desktop and not a.projeto and not a.localizar and not a.codex and not (a.work_auto or a.work_off or a.claude_auto or a.claude_off):p.print_help();sys.exit(1)
     try:
         if a.localizar:
             print('Configuracoes encontradas:')
@@ -154,6 +203,8 @@ if __name__=='__main__':
             print('Nenhum arquivo alterado.')
         if a.desktop and not desktop(a.config):sys.exit(1)
         if a.codex:codex()
+        if a.work_auto or a.work_off:configure_auto_hooks('codex',a.work_auto)
+        if a.claude_auto or a.claude_off:configure_auto_hooks('claude',a.claude_auto)
         if a.projeto:project(a.projeto)
         print('Finalize completamente e reabra o Claude Desktop; reabra as sessões do Claude Code.')
     except Exception as e:print('Erro:',e,file=sys.stderr);sys.exit(1)

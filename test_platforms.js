@@ -12,7 +12,7 @@ assert.equal(context.project().agents.length,3);
 context.platformId='codex';
 const p=context.project();
 for(const prop of ['agents','tasks','events','questions','requests']) assert.equal(p[prop].length,1,prop);
-assert.equal(p.agents[0].platformLabel,'Codex');
+assert.equal(p.agents[0].platformLabel,'Work / Codex local');
 assert.equal(context.conversations()[0].id,'codex');
 context.platformId='chatgpt';
 assert.equal(context.project().agents[0].session,'chatgpt');

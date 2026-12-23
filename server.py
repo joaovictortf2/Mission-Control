@@ -26,6 +26,7 @@ def connect():
     c.execute('''CREATE TABLE IF NOT EXISTS coordinator_dismissals (
         project TEXT NOT NULL, session TEXT NOT NULL, request_id TEXT NOT NULL,
         dismissed REAL NOT NULL, PRIMARY KEY(project,session,request_id))''')
+    c.execute('CREATE TABLE IF NOT EXISTS discovered_sessions (session TEXT PRIMARY KEY, project TEXT NOT NULL, title TEXT NOT NULL, updated REAL NOT NULL)')
     try:
         with c: yield c
     finally: c.close()
@@ -35,14 +36,24 @@ def record(event):
     with connect() as c:
         c.execute('INSERT INTO events(ts,data) VALUES (?,?)', (time.time(), json.dumps(event, ensure_ascii=False)))
 
+def store_discovered(items,complete=True):
+    # A failed or partial scan must not remove conversations from an earlier scan.
+    with connect() as c:
+        if complete:c.execute('DELETE FROM discovered_sessions')
+        c.executemany('INSERT OR REPLACE INTO discovered_sessions(session,project,title,updated) VALUES (?,?,?,?)',
+                      [(x['session'],x['project'],x['title'],x['updated']) for x in items])
+
 def hook(raw):
+    if not isinstance(raw,dict) or not isinstance(raw.get('session_id'),str) or not raw['session_id'].strip():return
     name = raw.get('hook_event_name','')
-    session = short(raw.get('session_id') or 'unknown', 100)
+    session = short(raw['session_id'], 100)
     agent = short(raw.get('agent_id') or session, 100)
     evt = {'project':short(raw.get('cwd') or 'Projeto local', 500),'session':session,'agent':agent,'name':short(raw.get('agent_type') or raw.get('teammate_name') or ('Orquestrador' if agent==session else '')), 'kind':name,'source':'hook','platform':PLATFORM}
+    title=raw.get('session_title')
+    if isinstance(title,str) and title.strip():evt['conversation_title']=short(title,160)
     tool = short(raw.get('tool_name'), 80)
-    labels = {'SessionStart':'Sessão iniciada','SessionEnd':'Sessão encerrada','SubagentStart':'Subagente iniciado','SubagentStop':'Subagente encerrou seu turno','Stop':'Turno encerrado','StopFailure':'Falha no turno','Notification':'Notificação do Claude','PermissionRequest':'Aguardando permissão','PermissionDenied':'Permissão negada','TeammateIdle':'Agente ocioso','TaskCreated':'Tarefa criada','TaskCompleted':'Tarefa concluída','UserPromptSubmit':'Novo pedido recebido','PreToolUse':'Executando '+tool,'PostToolUse':'Finalizou '+tool,'PostToolUseFailure':'Falha em '+tool}
-    status = {'SessionStart':'idle','SessionEnd':'stopped','SubagentStart':'working','SubagentStop':'done','Stop':'idle','StopFailure':'blocked','PermissionRequest':'blocked','PermissionDenied':'blocked','TeammateIdle':'idle','UserPromptSubmit':'working','PreToolUse':'working','PostToolUse':'working','PostToolUseFailure':'blocked'}
+    labels = {'SessionStart':'Sessão iniciada','SessionEnd':'Sessão encerrada','Interrupt':'Turno interrompido','SubagentStart':'Subagente iniciado','SubagentStop':'Subagente encerrou seu turno','Stop':'Turno encerrado','StopFailure':'Falha no turno','Notification':'Notificação do Claude','PermissionRequest':'Aguardando permissão','PermissionDenied':'Permissão negada','TeammateIdle':'Agente ocioso','TaskCreated':'Tarefa criada','TaskCompleted':'Tarefa concluída','UserPromptSubmit':'Novo pedido recebido','PreToolUse':'Executando '+tool,'PostToolUse':'Finalizou '+tool,'PostToolUseFailure':'Falha em '+tool}
+    status = {'SessionStart':'idle','SessionEnd':'stopped','Interrupt':'idle','SubagentStart':'working','SubagentStop':'done','Stop':'idle','StopFailure':'blocked','PermissionRequest':'blocked','PermissionDenied':'blocked','TeammateIdle':'idle','UserPromptSubmit':'working','PreToolUse':'working','PostToolUse':'working','PostToolUseFailure':'blocked'}
     if name not in labels: return
     evt.update(activity=labels[name],status=status.get(name,''))
     if name=='SubagentStart': evt['parent']=session
@@ -59,6 +70,7 @@ def snapshot():
     projects={}
     with connect() as c:
         rows=c.execute('SELECT ts,data FROM events ORDER BY id').fetchall()
+        discovered=[dict(row) for row in c.execute('SELECT * FROM discovered_sessions')]
         questions=[dict(row) for row in c.execute('SELECT * FROM questions ORDER BY created DESC')]
         requests=[dict(row) for row in c.execute('SELECT r.* FROM coordinator_requests r WHERE NOT EXISTS (SELECT 1 FROM coordinator_dismissals d WHERE d.project=r.project AND d.session=r.session AND d.request_id=r.request_id) ORDER BY r.created DESC')]
     for row in rows:
@@ -92,6 +104,16 @@ def snapshot():
             if e.get('task_status'): t['status']=e['task_status']
             t['agent']=aid
         if not unchanged: p['events'].append({'time':row['ts'],'agent':a['name'],'session':sid,'activity':e.get('activity','Atualização'),'status':a['status']})
+    # Discovery lists metadata, never fabricates agent activity or coordinator access.
+    for item in discovered:
+        matched=next((p for p in projects.values() if item['session'] in p['conversations'] and p['conversations'][item['session']]['platform']=='codex'),None)
+        if matched:
+            conv=matched['conversations'][item['session']]
+            if item['title']:conv['title']=item['title']
+        else:
+            p=projects.setdefault(item['project'],{'id':item['project'],'name':pathlib.Path(item['project']).name or item['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
+            if item['session'] not in p['conversations']:
+                p['conversations'][item['session']]={'id':item['session'],'title':item['title'] or ('Trabalho '+item['session'][-8:]),'updated':item['updated'],'platform':'codex','discovered_only':True}
     out=[]
     for p in projects.values():
         for a in p['agents'].values():
@@ -220,7 +242,7 @@ def send_coordinator_request(args):
     p=next((x for x in snapshot()['projects'] if x['id']==project),None)
     conversation=next((c for c in (p or {}).get('conversations',[]) if c['id']==session),None)
     if not conversation:raise ValueError('Conversa nao registrada.')
-    if conversation.get('platform') in ('chatgpt','manual'):
+    if conversation.get('platform') in ('chatgpt','manual') or conversation.get('discovered_only'):
         raise ValueError('Conversa importada sem conexao ativa com coordenador.')
     rid=uuid.uuid4().hex
     with connect() as c:
@@ -308,7 +330,7 @@ def result(data): return {'content':[{'type':'text','text':json.dumps(data,ensur
 
 def dispatch(method,p):
     if method=='initialize':
-        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.6.1'}}
+        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.7.0'}}
     if method=='ping': return {}
     if method=='tools/list':
         return {'tools':[t for t in TOOLS if not (PLATFORM=='codex' and t.get('_meta',{}).get('ui',{}).get('visibility')==['app'])]}
@@ -364,7 +386,12 @@ if __name__=='__main__':
         PLATFORM=sys.argv[ix+1] if ix+1<len(sys.argv) else ''
         if PLATFORM not in PLATFORMS:sys.exit('Plataforma invalida')
     if '--hook' in sys.argv:
-        try: hook(json.load(sys.stdin))
+        try:
+            raw=json.load(sys.stdin);hook(raw)
+            if '--auto-context' in sys.argv and isinstance(raw,dict) and raw.get('hook_event_name')=='SessionStart' and raw.get('session_id'):
+                scope=json.dumps({'project':short(raw.get('cwd') or 'Projeto local',500),'session':short(raw.get('session_id'),100)},ensure_ascii=False)
+                note='Mission Control: esta sessao de trabalho foi registrada. Se as ferramentas MCP mission-control estiverem disponiveis, use o escopo '+scope+' com sincronizar_escritorio (IDs reais dos agentes; coordenador = ID da sessao), registrar_pergunta, consultar_respostas e consultar_solicitacoes. Atualize atividades verificadas nos marcos; nunca invente agentes nem decisões. Nao use dados de outras conversas. Respeite a aprovacao do usuario.'
+                print(json.dumps({'hookSpecificOutput':{'hookEventName':'SessionStart','additionalContext':note}},ensure_ascii=True))
         except Exception as ex: print('Mission Control:',ex,file=sys.stderr)
     elif '--snapshot' in sys.argv: print(json.dumps(snapshot(),ensure_ascii=True))
     else: serve()

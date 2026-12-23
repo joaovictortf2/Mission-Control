@@ -2,14 +2,18 @@
 import sys, pathlib, json, os, time, secrets, subprocess, threading, urllib.request, webbrowser, hmac, csv, ctypes, hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import server
+import discovery
 ROOT=pathlib.Path(__file__).resolve().parent
 STATE=ROOT/'window-state.json'
 AUTO_OPEN=ROOT/'auto-open.flag'
 BROWSER_PROFILE=ROOT/'browser-profile'
 IDLE_TIMEOUT=900
-WINDOW_VERSION='1.6.1'
+WINDOW_VERSION='1.7.0'
+def local_snapshot(_):
+    return dict(server.snapshot(),discovery=dict(discovery.STATUS))
+
 ALLOWED={
-    'consultar_progresso':lambda a:server.snapshot(),
+    'consultar_progresso':local_snapshot,
     'importar_escritorio':server.import_office,
     'responder_pergunta':server.answer_question,
     'enviar_consulta_coordenador':server.send_coordinator_request,
@@ -86,11 +90,14 @@ def serve():
     temp=ROOT/f'.window-state-{os.getpid()}.tmp'
     temp.write_text(json.dumps(state),encoding='utf8')
     os.replace(temp,STATE)
+    stop_discovery=threading.Event()
+    threading.Thread(target=discovery.watch,args=(stop_discovery,),daemon=True).start()
     try:
         http.timeout=2
         while time.monotonic()-http.last_access<IDLE_TIMEOUT:
             http.handle_request()
     finally:
+        stop_discovery.set()
         http.server_close()
         try:
             if json.loads(STATE.read_text(encoding='utf8')).get('pid')==os.getpid():STATE.unlink()

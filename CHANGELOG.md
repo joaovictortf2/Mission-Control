@@ -2,6 +2,12 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## v1.7.0
+- Descoberta opt-in de sessões Work/Codex locais pela API oficial de metadados, sem importar mensagens.
+- Hooks globais opcionais do Codex e Claude Code para registrar novas sessões, retomadas, agentes e atividades reais.
+- Sessões descobertas sem atividade aparecem sem agentes fabricados.
+- Mantém integração MCP do Cowork; nuvem sem listagem automática.
+
 ## v1.6.1
 - Permite atualizar registro MCP existente do Claude, com consentimento e backup.
 - Copia a base anterior para uma instalação vazia, se autorizado, sem apagar a original.

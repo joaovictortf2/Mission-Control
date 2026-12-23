@@ -80,7 +80,7 @@ def configure_native():
         print('Componente nativo indisponivel. A central usara a janela de aplicativo do navegador.')
 
 def main():
-    print('\nMISSION CONTROL v1.6.1 | Central independente')
+    print('\nMISSION CONTROL v1.7.0 | Central independente')
     print('Arquivos do programa: '+str(pathlib.Path(__file__).resolve().parent))
     print('A central funciona sem Claude ou Codex. Integracoes sao opcionais.')
     print('A base local e configuracoes anteriores sao preservadas.')
@@ -101,6 +101,14 @@ def main():
     if input('Conectar Codex local (CLI)? [S/N]: ').strip().lower()=='s':
         try:instalar.codex()
         except (OSError,ValueError,TypeError,subprocess.SubprocessError) as exc:print('Codex nao configurado:',exc)
+    work=input('Identificar sessoes Work/Codex locais automaticamente (metadados e eventos, sem ler mensagens)? [S/N] (Enter mantem): ').strip().lower()
+    if work in ('s','n'):
+        try:instalar.configure_auto_hooks('codex',work=='s')
+        except (OSError,ValueError,TypeError) as exc:print('Descoberta Work nao configurada:',exc)
+    claude_auto=input('Monitorar automaticamente todos os projetos Claude Code locais? [S/N] (Enter mantem): ').strip().lower()
+    if claude_auto in ('s','n'):
+        try:instalar.configure_auto_hooks('claude',claude_auto=='s')
+        except (OSError,ValueError,TypeError) as exc:print('Hooks Claude Code nao configurados:',exc)
     if input('Configurar hooks de um projeto Claude Code? [S/N]: ').strip().lower()=='s':
         directory=input('Pasta do projeto: ').strip().strip('"')
         if directory:
@@ -110,7 +118,7 @@ def main():
     if auto in ('s','n'):configure_auto_open(auto=='s')
     print('\nINSTALACAO DA CENTRAL CONCLUIDA.')
     print('Use o atalho ou Abrir-Mission-Control.bat, mesmo sem nenhuma IA aberta.')
-    print('Para ChatGPT na web, use Importar atualizacao de outra conversa no painel.')
+    print('Para Work local, autorize os hooks no aplicativo e reabra a sessao. Cowork nuvem ainda precisa do MCP autorizado e do relato do coordenador.')
     if input('Abrir Mission Control agora? [S/n]: ').strip().lower() in ('','s','sim'):
         subprocess.Popen([sys.executable,str(pathlib.Path(__file__).resolve().parent/'abrir_janela.py')],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
     return 0

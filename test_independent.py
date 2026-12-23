@@ -28,7 +28,7 @@ class IndependentTests(unittest.TestCase):
         with self.assertRaises(ValueError):server.import_office({'platform':'chatgpt','office':self.office('codex-1')})
         self.assertEqual(server.send_coordinator_request({'project':'shared','session':'codex-1','message':'Test'})['ok'],True)
     def test_setup_without_ai(self):
-        with patch.object(setup_interativo,'configure_native'),patch('builtins.input',side_effect=['n','','n','n','n','','n']),patch.object(instalar,'desktop') as claude,patch.object(instalar,'codex') as codex:
+        with patch.object(setup_interativo,'configure_native'),patch('builtins.input',side_effect=['n','','n','n','','','n','','n']),patch.object(instalar,'desktop') as claude,patch.object(instalar,'codex') as codex:
             self.assertEqual(setup_interativo.main(),0)
             claude.assert_not_called();codex.assert_not_called()
     def test_codex_registration(self):
