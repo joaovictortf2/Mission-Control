@@ -46,13 +46,17 @@ def snapshot():
     with connect() as c:
         rows=c.execute('SELECT ts,data FROM events ORDER BY id').fetchall()
     for row in rows:
-        e=json.loads(row['data']); p=projects.setdefault(e['project'],{'id':e['project'],'name':pathlib.Path(e['project']).name or e['project'],'agents':{},'tasks':{},'events':[],'links':{}})
+        e=json.loads(row['data']); p=projects.setdefault(e['project'],{'id':e['project'],'name':pathlib.Path(e['project']).name or e['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
+        sid=e['session']
+        conv=p['conversations'].setdefault(sid,{'id':sid,'title':sid,'updated':row['ts']})
+        if e.get('conversation_title'): conv['title']=e['conversation_title']
+        conv['updated']=row['ts']
         if e.get('kind')=='office_task':
             tid=e['session']+':'+e['task']
-            t={'id':tid,'title':e['title'],'status':e['task_status'],'agent':e['session']+':'+e['agent'] if e.get('agent') else ''}
+            t={'id':tid,'title':e['title'],'status':e['task_status'],'agent':e['session']+':'+e['agent'] if e.get('agent') else '', 'session':sid}
             if p['tasks'].get(tid)!=t:
                 p['tasks'][tid]=t
-                p['events'].append({'time':row['ts'],'agent':'Tarefas','activity':t['title']+' - '+{'todo':'pendente','working':'em andamento','done':'concluida','blocked':'bloqueada'}[t['status']],'status':t['status']})
+                p['events'].append({'time':row['ts'],'agent':'Tarefas','session':sid,'activity':t['title']+' - '+{'todo':'pendente','working':'em andamento','done':'concluida','blocked':'bloqueada'}[t['status']],'status':t['status']})
             continue
         aid=e['session']+':'+e['agent']; prior=p['agents'].get(aid,{})
         unchanged=e.get('kind')=='office_sync' and prior and all(prior.get(k)==e.get(k) for k in ['name','status','activity'])
@@ -66,16 +70,20 @@ def snapshot():
             parent=e['session']+':'+e['parent']; p['agents'].setdefault(parent,{'id':parent,'name':'Orquestrador','status':'working','activity':'Coordenando agentes','updated':row['ts'],'session':e['session']})
             p['links'][parent+'>'+aid]={'from':parent,'to':aid,'label':'Delegação'}
         if e.get('task'):
-            tid=e['session']+':'+e['task']; t=p['tasks'].setdefault(tid,{'id':tid,'title':'Tarefa '+e['task'],'status':'todo','agent':aid})
+            tid=e['session']+':'+e['task']; t=p['tasks'].setdefault(tid,{'id':tid,'title':'Tarefa '+e['task'],'status':'todo','agent':aid,'session':sid})
             if e.get('title'): t['title']=e['title']
             if e.get('task_status'): t['status']=e['task_status']
             t['agent']=aid
-        if not unchanged: p['events'].append({'time':row['ts'],'agent':a['name'],'activity':e.get('activity','Atualização'),'status':a['status']})
+        if not unchanged: p['events'].append({'time':row['ts'],'agent':a['name'],'session':sid,'activity':e.get('activity','Atualização'),'status':a['status']})
     out=[]
     for p in projects.values():
         for a in p['agents'].values():
             if a['status']=='working' and time.time()-a['updated']>900: a['status']='unknown'
-        out.append(dict(p,agents=list(p['agents'].values()),tasks=list(p['tasks'].values()),links=list(p['links'].values()),events=p['events'][-100:][::-1]))
+        event_groups={}
+        for event in p['events']:
+            event_groups.setdefault(event['session'],[]).append(event)
+        recent=sorted((event for group in event_groups.values() for event in group[-100:]),key=lambda e:e['time'],reverse=True)
+        out.append(dict(p,agents=list(p['agents'].values()),tasks=list(p['tasks'].values()),links=list(p['links'].values()),events=recent,conversations=list(p['conversations'].values())))
     return {'projects':out,'updated':time.time(),'mode':'real'}
 
 AGENT_STATES=['working','idle','done','blocked','stopped','unknown']
@@ -89,12 +97,14 @@ def sync_office(args):
         return value.strip()
     project=field(args,'project',500)
     session=field(args,'session',100)
+    conversation_title=field(args,'conversation_title',160,True)
     agents=args.get('agents')
     tasks=args.get('tasks',[])
     if not isinstance(agents,list) or not 1<=len(agents)<=80 or not isinstance(tasks,list) or len(tasks)>300:
         raise ValueError('Envie de 1 a 80 agentes e ate 300 tarefas por sincronizacao.')
     events=[]; known=set(); ids=set()
     base={'project':project,'session':session,'source':'coordinator'}
+    if conversation_title:base['conversation_title']=conversation_title
     for obj in agents:
         if not isinstance(obj,dict):raise ValueError('Agente invalido')
         ident=field(obj,'id',100)
@@ -137,7 +147,8 @@ TOOLS=[
     tool('consultar_progresso','Retorna o estado real registrado pelo Mission Control.'),
     tool('sincronizar_escritorio','Sincroniza em lote o estado factual do escritorio de agentes coordenado na conversa. Ideal para agentes Cowork/nuvem: chame ao iniciar ou retomar o trabalho e sempre que houver delegacao, conclusao, bloqueio ou mudanca de tarefa. Dados reportados, nao captura direta. Mantenha project, session e IDs estaveis. Nao invente atividades ou porcentagens; use unknown se nao souber. Tarefas podem ser omitidas ou enviadas em atualizacoes incrementais.',{
         'project':{'type':'string','description':'Nome ou identificador estavel do projeto'},
-        'session':{'type':'string','description':'ID estavel do escritorio, mesmo ao retomar a conversa'},
+        'session':{'type':'string','description':'ID unico e estavel desta conversa/escritorio; nao reutilize em outra conversa'},
+        'conversation_title':{'type':'string','description':'Nome legivel da conversa, por exemplo Analise de contexto ou Refatoracao. Preserve session ao renomear.'},
         'agents':{'type':'array','minItems':1,'maxItems':80,'items':{'type':'object','properties':{
             'id':{'type':'string','description':'ID estavel do agente'},'name':{'type':'string'},
             'status':{'type':'string','enum':AGENT_STATES},'activity':{'type':'string','description':'Atividade atual verificada em ate 240 caracteres'},
@@ -149,7 +160,7 @@ TOOLS=[
         },'required':['id','title','status']}}
     },['project','session','agents']),
     tool('registrar_agente','Registra uma atualização factual de um agente ou tarefa quando hooks não estiverem disponíveis. Não invente atividades.',{
-        **{k:{'type':'string'} for k in ['project','session','agent','name','activity','task','title','parent']},
+        **{k:{'type':'string'} for k in ['project','session','agent','name','activity','task','title','parent','conversation_title']},
         'status':{'type':'string','enum':['working','idle','done','blocked','stopped','unknown']},
         'task_status':{'type':'string','enum':['todo','working','done','blocked']}
     },['project','session','agent','name','status','activity'])
@@ -159,7 +170,7 @@ def result(data): return {'content':[{'type':'text','text':json.dumps(data,ensur
 
 def dispatch(method,p):
     if method=='initialize':
-        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.1.0'}}
+        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.2.0'}}
     if method=='ping': return {}
     if method=='tools/list': return {'tools':TOOLS}
     if method=='resources/list': return {'resources':[{'uri':URI,'name':'Mission Control','mimeType':MIME}]}
@@ -175,7 +186,7 @@ def dispatch(method,p):
             required=['project','session','agent','name','status','activity']
             if not all(isinstance(a.get(k),str) and a[k] for k in required): raise ValueError('Campos obrigatórios ausentes')
             if a['status'] not in ('working','idle','done','blocked','stopped','unknown'): raise ValueError('Status inválido')
-            event={k:short(a[k],500 if k=='project' else 240) for k in required+['task','title','parent','task_status'] if k in a}
+            event={k:short(a[k],500 if k=='project' else 240) for k in required+['task','title','parent','task_status','conversation_title'] if k in a}
             event['source']='coordinator'
             record(event); return result({'ok':True})
         raise ValueError('Ferramenta desconhecida')

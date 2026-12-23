@@ -52,3 +52,8 @@ Python 3.10+, Claude Desktop atualizado, suporte a servidor MCP local e, para o 
 Versão 1.1: solicite ao coordenador que utilize a ferramenta MCP sincronizar_escritorio para registrar o escritório inteiro e as tarefas em lote. Use nomes de projeto, sessões e IDs estáveis. Solicite uma sincronização inicial, ao retomar a conversa e sempre que houver nova delegação, conclusão, bloqueio ou alteração comprovada de tarefa. Consulte o painel com abrir_mission_control. Atualizações em lote não criam eventos duplicados de agentes e tarefas quando o conteúdo não muda.
 
 A consulta do painel ocorre a cada cinco segundos quando aberto e conectado, mas a atualização dos escritórios da nuvem depende do coordenador chamar a ferramenta. Não existe conexão direta com o ambiente remoto ou captura de mensagens internas nesta versão. O coordenador deve omitir dados privados e usar estado desconhecido quando não tiver confirmação. Não é preciso que o usuário lance agente por agente.
+
+
+## Versão 1.2 - várias conversas
+
+O painel consolida os projetos e os escritórios registrados nesta instalação. Cada conversa deve usar um session único e estável, além do campo conversation_title com um nome legível. Ao retomar uma conversa, preserve project, session e IDs dos agentes e tarefas. Se ela já foi registrada, reaproveite seus identificadores anteriores para evitar duplicidade. Escolha Todos os projetos / Todas as conversas para ver o conjunto, ou selecione uma conversa para ver seus agentes, tarefas, atividades e mapa de delegações. Repita a instrução de sincronização em cada conversa que queira acompanhar: a ferramenta não lista ou lê automaticamente todos os chats da conta Claude.
