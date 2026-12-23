@@ -1,0 +1,36 @@
+name: Testes do Mission Control
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        python-version: ['3.10', '3.13']
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Testes Python e instalador
+        run: python -m unittest discover -s tests -v
+      - name: Testes da interface
+        shell: pwsh
+        run: |
+          Get-ChildItem tests/test_*.js | ForEach-Object {
+            node $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
