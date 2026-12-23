@@ -34,7 +34,7 @@ def create_shortcut():
         print('Nao foi possivel criar o atalho. Abra Abrir-Mission-Control.bat na pasta do programa.')
 
 def main():
-    print('\nMISSION CONTROL v1.4 | Configuracao do Claude Desktop')
+    print('\nMISSION CONTROL v1.5 | Configuracao do Claude Desktop')
     print('Arquivos do programa: '+str(pathlib.Path(__file__).resolve().parent))
     print('O instalador preserva outros servidores MCP e cria backup da configuracao.')
     print('Nao utiliza internet e nao solicita permissao de administrador.')

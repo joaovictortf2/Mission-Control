@@ -2,6 +2,11 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## v1.5.0
+- Perguntas pendentes separadas do histórico de decisões.
+- Histórico com resposta, data de decisão e confirmação de recebimento, filtrado por projeto/conversa.
+- Nenhum registro anterior é apagado; o banco e a integração MCP permanecem compatíveis.
+
 ## v1.4.0
 - Central em janela dedicada do navegador, serviço local com autenticação por token.
 - Consultas do usuário ao coordenador, respostas e notificações.
