@@ -1,5 +1,6 @@
 """Local MCP server and event collector. Python 3.10+, standard library only."""
 import sys, json, sqlite3, os, time, pathlib, datetime, uuid
+import branding
 from contextlib import contextmanager
 ROOT = pathlib.Path(__file__).resolve().parent
 DB = ROOT / 'mission-control.sqlite3'
@@ -426,7 +427,7 @@ def result(data): return {'content':[{'type':'text','text':json.dumps(data,ensur
 
 def dispatch(method,p):
     if method=='initialize':
-        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.9.0'}}
+        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.10.0'}}
     if method=='ping': return {}
     if method=='tools/list':
         return {'tools':[t for t in TOOLS if not (PLATFORM=='codex' and t.get('_meta',{}).get('ui',{}).get('visibility')==['app'])]}
@@ -434,7 +435,7 @@ def dispatch(method,p):
     if method=='resources/templates/list': return {'resourceTemplates':[]}
     if method=='resources/read':
         if p.get('uri')!=URI: raise ValueError('Recurso não encontrado')
-        return {'contents':[{'uri':URI,'mimeType':MIME,'text':(ROOT/'dashboard.html').read_text(encoding='utf-8')}]}
+        return {'contents':[{'uri':URI,'mimeType':MIME,'text':branding.dashboard_html()}]}
     if method=='tools/call':
         n=p.get('name'); a=p.get('arguments',{})
         if PLATFORM=='codex' and n in ('responder_pergunta','enviar_consulta_coordenador','dispensar_resposta_coordenador'):

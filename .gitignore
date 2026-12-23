@@ -18,3 +18,10 @@ dist/
 
 auto-open.flag
 browser-profile/
+
+update-settings.json
+update-result.json
+update-in-progress.json
+update-backup/
+.mc-update-*/
+.mc-write-*

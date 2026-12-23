@@ -1,13 +1,13 @@
 # Mission Control
 
-**Central independente de agentes | v1.9.0**
+**Central independente de agentes | v1.10.0**
 
 Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefas e decisões em uma única janela, sem precisar manter Claude ou ChatGPT aberto.
 
 ## Instalação rápida (Windows)
 
 1. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/).
-2. Baixe [Instalar-Mission-Control-v1.9.0.bat](https://github.com/joaovictortf2/Mission-Control/raw/refs/heads/main/installers/Instalar-Mission-Control-v1.9.0.bat) usando a opção de download do GitHub.
+2. Baixe [Mission-Control-v1.10.0.zip](https://github.com/joaovictortf2/Mission-Control/raw/refs/heads/main/installers/Mission-Control-v1.10.0.zip) e extraia o BAT.
 3. Feche o Mission Control anterior. Se for configurar Claude ou Codex, feche também as sessões dessas plataformas.
 4. Execute o BAT e confirme a extração. O banco existente na pasta de instalação não é substituído.
 5. Escolha se deseja instalar o componente opcional pywebview (requer internet e WebView2). Sem ele, a central abre em uma janela de aplicativo do Edge/Chrome sem abas.
@@ -15,7 +15,7 @@ Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefa
 7. Selecione apenas as integrações desejadas: Claude Desktop, Codex CLI local e/ou hooks do Claude Code.
 8. Abra pelo atalho **Mission Control** ou por `Abrir-Mission-Control.bat`. Não precisa abrir nenhuma IA.
 
-O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.9.0.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
+O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.10.0.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
 
 ## Plataformas
 
@@ -121,6 +121,16 @@ Na janela própria, clique em **Ativar notificações** e conceda a permissão d
 Consulte o [guia de desenvolvimento](https://github.com/joaovictortf2/Mission-Control/blob/main/docs/DESENVOLVIMENTO.md) para executar o codigo-fonte e os testes.
 
 ## Atualização e remoção
+
+### Atualizador pela internet (v1.10.0+)
+
+Instale esta versão pelo BAT uma única vez. Depois, ao abrir a central, ela consulta o manifesto público `updates/latest.json` no repositório oficial do Mission Control, sem enviar conversas, tarefas, arquivos ou tokens. O botão **Atualizações** permite verificar e instalar uma versão nova. A opção de instalar automaticamente é desativada por padrão; quando habilitada, a instalação automática só é iniciada sem agentes em execução conhecidos. A central bloqueia a troca de arquivos enquanto uma instrução própria do Codex estiver ativa. Para uma atualização manual, termine o trabalho externo e reinicie as sessões Claude/Codex após a troca, para carregarem o código MCP atualizado.
+
+O atualizador baixa somente o pacote da versão indicada no repositório oficial por HTTPS, valida tamanho, SHA-256, inventário e nomes de arquivos, e rejeita redirecionamentos e caminhos inesperados. O digest não é uma assinatura digital independente: confie somente no repositório oficial e proteja o acesso administrativo ao GitHub. Se não houver internet, o aplicativo continua funcionando normalmente.
+
+O sistema mantém o mesmo diretório `%LOCALAPPDATA%\MissionControlClaude`; substitui arquivos listados, adiciona novos e remove apenas arquivos do inventário anterior que ficaram obsoletos. O SQLite, configurações, hooks, atalhos e histórico não são substituídos. O antigo servidor local encerra e o novo usa a mesma porta, para recarregar a janela. A última versão dos arquivos de programa é mantida em `update-backup`. Pacotes e arquivos temporários são limpos após confirmação da nova versão. Se a inicialização falhar, o atualizador tenta restaurar os arquivos anteriores e reiniciar o servidor. O backup é de código, não substitui o backup regular do seu banco de dados.
+
+Em caso de interrupção do computador durante a troca, não apague `update-backup` nem a pasta `.mc-update-*` de recuperação. Aguarde o atualizador; se a janela não voltar, preserve esses diretórios e procure suporte ou reinstale a versão correta do BAT. Nunca reinstale enquanto a atualização estiver em andamento.
 
 Para desativar a abertura automática, execute o instalador e responda N à opção correspondente. O monitor fica na pasta Inicializar do Windows, não depende do Claude e não inicia o próprio Claude. A janela embutida no chat, por ser parte do Claude, não pode continuar aberta quando ele fecha.
 

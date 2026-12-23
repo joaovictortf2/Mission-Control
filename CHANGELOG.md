@@ -2,6 +2,11 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## v1.10.0
+- Atualizador integrado ao aplicativo, consulta de versão no GitHub e opção de instalação automática quando não houver agentes trabalhando.
+- Pacote HTTPS com SHA-256, tamanho e inventário explícito; substituição dos arquivos do aplicativo na mesma pasta, sem apagar dados ou configurações.
+- Backup dos arquivos gerenciados da versão anterior e retorno quando a nova versão não inicia. Instalador ZIP também disponível para a primeira atualização.
+
 ## v1.9.0
 - Nova tela inicial com compositor, pasta de projeto e navegação lateral pesquisável.
 - Visões por conversa e consolidada, com tarefas, decisões e agentes isolados.

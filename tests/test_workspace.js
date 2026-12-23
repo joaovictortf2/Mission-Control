@@ -7,7 +7,7 @@ const $=id=>{if(!elements.has(id)){const classes=new Set();elements.set(id,{valu
 const opts=[{key:'a',id:'a',title:'Primeira',projectName:'Projeto',platform:'codex',managed:true,agents:[]},{key:'b',id:'b',title:'Segunda',projectName:'Projeto',platform:'claude',agents:[]}];
 const window={scrollTo(){}};
 const context=vm.createContext({$,parent:window,window,document:{querySelectorAll:()=>[]},data:{projects:[],workspace_available:true,workspace_history:[{session:'a',message:'Mensagem A',reply:'<resposta>',state:'completed',created:1},{session:'b',message:'Segredo B',state:'running'}]},localToken:'verified',mode:'real',conversationId:'',projectId:'',platformId:'',selected:'',platformNames:{codex:'Codex',claude:'Claude'},compound:(p,id)=>JSON.stringify([p,id]),dot:()=>'',esc:s=>String(s??'').replaceAll('<','&lt;'),empty:s=>s,fmt:()=>'',conversations:()=>opts,render:()=>context.renderWorkspace(opts)});
-vm.runInContext(script.slice(script.indexOf('let workspacePage='),script.indexOf('render();start();')),context);
+vm.runInContext(script.slice(script.indexOf('let workspacePage='),script.indexOf('let updateInfo=')),context);
 context.renderWorkspace(opts);assert.equal($('workspaceDashboard').classList.contains('hidden'),true);
 context.selectConversation('a');assert.equal($('workspaceDashboard').classList.contains('hidden'),false);assert.equal($('workspacePanel').classList.contains('hidden'),false);assert.match($('workspaceHistory').innerHTML,/Mensagem A/);assert.match($('workspaceHistory').innerHTML,/&lt;resposta>/);assert.doesNotMatch($('workspaceHistory').innerHTML,/Segredo B/);
 context.selectConversation('b');assert.equal($('workspacePanel').classList.contains('hidden'),true);

@@ -23,10 +23,12 @@ Os testes Python verificam armazenamento, integração, descoberta, execução d
 ## Gerar instalador
 
 ```powershell
-python installers/build_installer.py 1.9.0
-cmd /d /c installers\Instalar-Mission-Control-v1.9.0.bat /verificar
+python installers/build_installer.py 1.10.0
+cmd /d /c installers\Instalar-Mission-Control-v1.10.0.bat /verificar
 ```
 
 O gerador utiliza o cabeçalho do instalador 1.8.0 como base e gera um ZIP embutido com uma lista explícita de componentes, checksum SHA-256 e finais de linha CRLF. O manual é empacotado como `README.md` para consulta após a instalação. Não são incluídos bancos locais, testes, credenciais ou configurações pessoais.
 
 Para publicar uma versão, atualize os identificadores de versão no código e documentação, gere o BAT, execute todos os testes, registre a alteração no `CHANGELOG.md` e faça o commit. Os instaladores antigos devem permanecer inalterados. No GitHub, uma Release pode disponibilizar o BAT como arquivo de download.
+
+O gerador também cria `installers/Mission-Control-vX.Y.Z.zip` para download manual, o pacote de arquivos gerenciados `updates/Mission-Control-vX.Y.Z.zip` e o manifesto `updates/latest.json`. Publique pacote e manifesto juntos no mesmo commit. Os arquivos de instalação devem manter a compatibilidade com o banco da versão anterior para permitir recuperação; não coloque dados locais, chaves ou segredos nos pacotes. O manifesto deve apontar à versão mais recente e os pacotes anteriores devem permanecer imutáveis.

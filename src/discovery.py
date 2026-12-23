@@ -37,7 +37,7 @@ def read_threads(command, timeout=12):
                 if 'error' in msg:raise RuntimeError('API local recusou a consulta de metadados')
                 return msg['result']
     try:
-        send('initialize',{'clientInfo':{'name':'mission_control','title':'Mission Control','version':'1.9.0'}},0)
+        send('initialize',{'clientInfo':{'name':'mission_control','title':'Mission Control','version':'1.10.0'}},0)
         receive(0);send('initialized')
         items=[];cursor=None
         for ix in range(1,21):
@@ -137,7 +137,7 @@ class WorkspaceClient:
         # No elevated execution or interactive authorization is silently granted.
         self.send({'id':msg['id'],'error':{'code':-32601,'message':'Aprovacao interativa indisponivel no Mission Control. Use o Codex original.'}})
     def initialize(self):
-        self.call('initialize',{'clientInfo':{'name':'mission_control','title':'Mission Control','version':'1.9.0'}})
+        self.call('initialize',{'clientInfo':{'name':'mission_control','title':'Mission Control','version':'1.10.0'}})
         self.send({'method':'initialized','params':{}})
     def close(self):
         try:self.proc.stdin.close()

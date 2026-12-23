@@ -1,6 +1,6 @@
 # Mission Control
 
-**Central independente de agentes para Windows | v1.9.0**
+**Central independente de agentes para Windows | v1.10.0**
 
 Acompanhe projetos, conversas, agentes, tarefas e decisões de Claude e Codex em uma janela própria. Conversas do ChatGPT na web podem ser importadas manualmente.
 
@@ -9,11 +9,13 @@ Na tela inicial, crie uma conversa do Codex local ou abra um escritório existen
 ## Instalação rápida
 
 1. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/).
-2. **[Baixar o instalador v1.9.0 (ZIP)](https://github.com/joaovictortf2/Mission-Control/raw/refs/heads/main/installers/Mission-Control-v1.9.0.zip)** e extraia o BAT. Se preferir o arquivo sem ZIP, abra o [BAT no GitHub](installers/Instalar-Mission-Control-v1.9.0.bat) e clique no botão *Download raw file*.
+2. **[Baixar o instalador v1.10.0 (ZIP)](https://github.com/joaovictortf2/Mission-Control/raw/refs/heads/main/installers/Mission-Control-v1.10.0.zip)** e extraia o BAT. Se preferir o arquivo sem ZIP, abra o [BAT no GitHub](installers/Instalar-Mission-Control-v1.10.0.bat) e clique no botão *Download raw file*.
 3. Feche a central anterior e, se for configurar integrações, Claude/Codex. Execute o BAT extraído e siga as instruções.
 4. Abra o atalho **Mission Control** na área de trabalho.
 
 O instalador é autossuficiente: não inclui testes nem substitui a base de dados existente. A integração com cada plataforma é opcional.
+
+**Atualizações:** a partir da v1.10.0, a janela verifica novas versões no GitHub. Use **Atualizações** para instalar na mesma pasta, com backup e preservação dos dados. A instalação automática é opcional e fica desativada por padrão.
 
 ## Documentação
 
@@ -29,6 +31,7 @@ O instalador é autossuficiente: não inclui testes nem substitui a base de dado
 | `src/` | Código do aplicativo, interface e integração MCP |
 | `tests/` | Testes automatizados de Python e JavaScript |
 | `installers/` | Instaladores BAT e gerador de pacotes |
+| `updates/` | Manifesto da versão mais recente e pacotes do atualizador |
 | `docs/` | Manual e guia de desenvolvimento |
 
 O código é disponibilizado sob a [licença MIT](LICENSE).

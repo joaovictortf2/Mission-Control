@@ -1,0 +1,21 @@
+{
+  "files": [
+    "Abrir-Mission-Control.bat",
+    "LICENSE",
+    "README.md",
+    "abrir_janela.py",
+    "branding.py",
+    "dashboard.html",
+    "discovery.py",
+    "instalar.py",
+    "mc-installed-files.json",
+    "server.py",
+    "setup_interativo.py",
+    "updater.py"
+  ],
+  "package": "Mission-Control-v1.10.0.zip",
+  "schema": 1,
+  "sha256": "587675298cc1746fe24403a3ba53c05a1278387f021884e481bb36c5218940d4",
+  "size": 67319,
+  "version": "1.10.0"
+}

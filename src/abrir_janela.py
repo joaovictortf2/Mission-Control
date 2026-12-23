@@ -3,12 +3,14 @@ import sys, pathlib, json, os, time, secrets, subprocess, threading, urllib.requ
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import server
 import discovery
+import branding
+import updater
 ROOT=pathlib.Path(__file__).resolve().parent
 STATE=ROOT/'window-state.json'
 AUTO_OPEN=ROOT/'auto-open.flag'
 BROWSER_PROFILE=ROOT/'browser-profile'
 IDLE_TIMEOUT=900
-WINDOW_VERSION='1.9.0'
+WINDOW_VERSION='1.10.0'
 def local_snapshot(_):
     return dict(server.snapshot(),discovery=dict(discovery.STATUS),workspace_history=discovery.workspace_history(),workspace_available=bool(discovery.executable()))
 
@@ -32,6 +34,9 @@ def dispatch_task(args):
     return result
 
 ALLOWED={
+    'consultar_atualizacao':lambda _:updater.status(),
+    'verificar_atualizacao':lambda _:updater.check(),
+    'configurar_atualizacao':updater.configure,
     'enviar_instrucao_workspace':discovery.submit_workspace,
     'solicitar_execucao_tarefa':dispatch_task,
     'consultar_progresso':local_snapshot,
@@ -65,7 +70,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.same_host():return self.json(403,{'error':'Host invalido'})
         if self.path=='/':
-            return self.respond(200,(ROOT/'dashboard.html').read_bytes(),'text/html; charset=utf-8')
+            return self.respond(200,branding.dashboard_html().encode('utf-8'),'text/html; charset=utf-8')
+        if self.path=='/favicon.ico' and branding.ICO.is_file():
+            return self.respond(200,branding.ICO.read_bytes(),'image/x-icon')
         if self.path=='/health' and self.authenticated():
             self.server.last_access=time.monotonic()
             return self.json(200,{'ok':True,'version':WINDOW_VERSION,'dashboard_active':time.monotonic()-self.server.last_dashboard<120})
@@ -80,8 +87,25 @@ class Handler(BaseHTTPRequestHandler):
             data=json.loads(self.rfile.read(length))
             name=data.get('name')
             args=data.get('arguments',{})
-            if name not in ALLOWED or not isinstance(args,dict):raise ValueError('Acao nao permitida.')
+            if (name not in ALLOWED and name!='instalar_atualizacao') or not isinstance(args,dict):raise ValueError('Acao nao permitida.')
             self.server.last_dashboard=time.monotonic()
+            if name=='instalar_atualizacao':
+                with self.server.update_lock:
+                    if self.server.updating or discovery.ACTIVE_WORKSPACES:raise ValueError('Aguarde o término das instruções em execução antes de atualizar.')
+                    if args.get('automatic') is True:
+                        if not updater.status()['automatic'] or any(a['status']=='working' for p in server.snapshot()['projects'] for a in p['agents']):raise ValueError('Atualização automática adiada: há agentes trabalhando ou a opção está desativada.')
+                    self.server.preparing=True
+                    try:
+                        state={'port':self.server.server_port,'token':self.server.token,'pid':os.getpid()}
+                        result=updater.prepare(ROOT,args.get('version'),state)
+                        try:return self.json(200,server.result(result))
+                        finally:self.server.updating=True
+                    finally:self.server.preparing=False
+            if name in ('enviar_instrucao_workspace','solicitar_execucao_tarefa'):
+                with self.server.update_lock:
+                    if self.server.updating or self.server.preparing:raise ValueError('Atualização em andamento.')
+                    result=ALLOWED[name](args)
+                return self.json(200,server.result(result))
             result=ALLOWED[name](args)
             return self.json(200,server.result(result))
         except (ValueError,TypeError,KeyError,json.JSONDecodeError) as e:
@@ -97,15 +121,19 @@ def load_state():
         req=urllib.request.Request(f'http://127.0.0.1:{port}/health',headers={'Authorization':'Bearer '+token})
         with urllib.request.urlopen(req,timeout=.7) as r:
             health=json.load(r)
-            if health.get('ok') and health.get('version')==WINDOW_VERSION:return dict(state,dashboard_active=bool(health.get('dashboard_active')))
+            if health.get('ok') and updater.version_key(health.get('version'))>=updater.version_key(WINDOW_VERSION):return dict(state,dashboard_active=bool(health.get('dashboard_active')))
     except Exception:pass
     return None
 
-def serve():
+def serve(resume=False):
+    if not resume and load_state():return
     discovery.recover_workspaces()
-    http=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+    previous=json.loads(STATE.read_text(encoding='utf-8')) if resume else None
+    if previous and (not isinstance(previous.get('token'),str) or len(previous['token'])<32 or not 1024<=int(previous['port'])<=65535):raise ValueError('Estado de retomada inválido.')
+    http=ThreadingHTTPServer(('127.0.0.1',int(previous['port']) if previous else 0),Handler)
     http.daemon_threads=True
-    http.token=secrets.token_urlsafe(48)
+    http.token=previous['token'] if previous else secrets.token_urlsafe(48)
+    http.update_lock=threading.Lock();http.updating=False;http.preparing=False
     http.last_access=time.monotonic()
     http.last_dashboard=-1e9
     state={'port':http.server_port,'token':http.token,'pid':os.getpid()}
@@ -116,13 +144,13 @@ def serve():
     threading.Thread(target=discovery.watch,args=(stop_discovery,),daemon=True).start()
     try:
         http.timeout=2
-        while time.monotonic()-http.last_access<IDLE_TIMEOUT or discovery.ACTIVE_WORKSPACES:
+        while not http.updating and (time.monotonic()-http.last_access<IDLE_TIMEOUT or discovery.ACTIVE_WORKSPACES or http.preparing):
             http.handle_request()
     finally:
         stop_discovery.set()
         http.server_close()
         try:
-            if json.loads(STATE.read_text(encoding='utf8')).get('pid')==os.getpid():STATE.unlink()
+            if not http.updating and json.loads(STATE.read_text(encoding='utf8')).get('pid')==os.getpid():STATE.unlink()
         except (OSError,ValueError):pass
 
 def open_app(url):
@@ -135,9 +163,14 @@ def open_app(url):
 
 def native_window(url):
     try:
+        branding.set_process_app_id()
         import webview
-        webview.create_window('Mission Control',url,width=1380,height=900,min_size=(700,500))
-        webview.start(gui='edgechromium')
+        window=webview.create_window('Mission Control',url,width=1380,height=900,min_size=(700,500))
+        if branding.ICO.is_file() and hasattr(window.events,'before_show'):
+            window.events.before_show += lambda: branding.configure_native_window(window)
+        import inspect
+        options={'icon':str(branding.ICO)} if branding.ICO.is_file() and 'icon' in inspect.signature(webview.start).parameters else {}
+        webview.start(gui='edgechromium',**options)
     except Exception:
         open_browser_app(url)
 
@@ -156,6 +189,11 @@ def open_browser_app(url):
 
 def launch(automatic=False):
     state=load_state()
+    if not state and (ROOT/updater.MARKER).exists():
+        for _ in range(100):
+            time.sleep(.5);state=load_state()
+            if state:break
+        if not state:raise RuntimeError('Atualização pendente. Aguarde ou consulte o backup conforme o manual.')
     if automatic and state and state.get('dashboard_active'):return
     if not state:
         flags=getattr(subprocess,'CREATE_NO_WINDOW',0)
@@ -195,7 +233,7 @@ def watch_claude():
             current=claude_processes()
             if current is not None:
                 if should_open(previous,current):
-                    try:launch(automatic=True)
+                    try:subprocess.Popen([sys.executable,str(ROOT/'abrir_janela.py'),'--automatic'],cwd=ROOT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                     except Exception:
                         time.sleep(5);continue
                 previous=current
@@ -204,8 +242,9 @@ def watch_claude():
 
 if __name__=='__main__':
     if '--watch-claude' in sys.argv:watch_claude()
+    elif '--serve-resume' in sys.argv:serve(resume=True)
     elif '--serve' in sys.argv:serve()
     elif '--native-window' in sys.argv:native_window(sys.argv[sys.argv.index('--native-window')+1])
     else:
-        try:launch()
+        try:launch(automatic='--automatic' in sys.argv)
         except Exception as e:print('Mission Control:',e,file=sys.stderr);sys.exit(1)
