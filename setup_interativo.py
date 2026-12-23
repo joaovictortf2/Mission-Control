@@ -1,5 +1,5 @@
 """Assistente interativo do instalador portatil do Mission Control."""
-import pathlib, sys
+import pathlib, sys, os, subprocess
 import instalar
 
 def select_config():
@@ -22,8 +22,19 @@ def select_config():
             return options[int(value)-1]
         print('Escolha invalida.')
 
+def create_shortcut():
+    if sys.platform!='win32':return
+    try:
+        env=os.environ.copy()
+        env['MC_LAUNCHER']=str(pathlib.Path(__file__).resolve().parent/'Abrir-Mission-Control.bat')
+        script="$w=New-Object -ComObject WScript.Shell; $d=$w.SpecialFolders.Item('Desktop'); $s=$w.CreateShortcut((Join-Path $d 'Mission Control.lnk')); $s.TargetPath=$env:MC_LAUNCHER; $s.WorkingDirectory=(Split-Path $env:MC_LAUNCHER); $s.Description='Central de projetos e agentes Mission Control'; $s.Save()"
+        subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',script],env=env,check=True,capture_output=True)
+        print('Atalho Mission Control criado na area de trabalho.')
+    except Exception:
+        print('Nao foi possivel criar o atalho. Abra Abrir-Mission-Control.bat na pasta do programa.')
+
 def main():
-    print('\nMISSION CONTROL v1.3 | Configuracao do Claude Desktop')
+    print('\nMISSION CONTROL v1.4 | Configuracao do Claude Desktop')
     print('Arquivos do programa: '+str(pathlib.Path(__file__).resolve().parent))
     print('O instalador preserva outros servidores MCP e cria backup da configuracao.')
     print('Nao utiliza internet e nao solicita permissao de administrador.')
@@ -61,6 +72,10 @@ def main():
     print('Para escritorios na nuvem (Cowork), peca ao coordenador que use sincronizar_escritorio.')
     print('Informe projeto, sessao exclusiva por conversa, conversation_title, IDs fixos e atividades verificadas.')
     print('Para perguntas do escritorio, use registrar_pergunta e consultar_respostas.')
+    print('Para consultar o coordenador, use consultar_solicitacoes e responder_solicitacao.')
+    print('Abra a central em janela propria pelo arquivo Abrir-Mission-Control.bat.')
+    if input('Criar atalho Mission Control na area de trabalho? [S/N]: ').strip().lower()=='s':
+        create_shortcut()
     return 0
 
 if __name__=='__main__':

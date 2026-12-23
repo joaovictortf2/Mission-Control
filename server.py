@@ -1,5 +1,5 @@
 """Local MCP server and event collector. Python 3.10+, standard library only."""
-import sys, json, sqlite3, os, time, pathlib, datetime
+import sys, json, sqlite3, os, time, pathlib, datetime, uuid
 from contextlib import contextmanager
 ROOT = pathlib.Path(__file__).resolve().parent
 DB = ROOT / 'mission-control.sqlite3'
@@ -17,6 +17,10 @@ def connect():
         agent TEXT NOT NULL, agent_name TEXT NOT NULL, question TEXT NOT NULL,
         created REAL NOT NULL, decision TEXT, response TEXT, answered REAL, received REAL,
         PRIMARY KEY (project,session,question_id))''')
+    c.execute('''CREATE TABLE IF NOT EXISTS coordinator_requests (
+        project TEXT NOT NULL, session TEXT NOT NULL, request_id TEXT NOT NULL,
+        message TEXT NOT NULL, created REAL NOT NULL, response TEXT, replied REAL,
+        PRIMARY KEY(project, session, request_id))''')
     try:
         with c: yield c
     finally: c.close()
@@ -51,6 +55,7 @@ def snapshot():
     with connect() as c:
         rows=c.execute('SELECT ts,data FROM events ORDER BY id').fetchall()
         questions=[dict(row) for row in c.execute('SELECT * FROM questions ORDER BY created DESC')]
+        requests=[dict(row) for row in c.execute('SELECT * FROM coordinator_requests ORDER BY created DESC')]
     for row in rows:
         e=json.loads(row['data']); p=projects.setdefault(e['project'],{'id':e['project'],'name':pathlib.Path(e['project']).name or e['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
         sid=e['session']
@@ -89,7 +94,7 @@ def snapshot():
         for event in p['events']:
             event_groups.setdefault(event['session'],[]).append(event)
         recent=sorted((event for group in event_groups.values() for event in group[-100:]),key=lambda e:e['time'],reverse=True)
-        out.append(dict(p,agents=list(p['agents'].values()),tasks=list(p['tasks'].values()),links=list(p['links'].values()),events=recent,conversations=list(p['conversations'].values()),questions=[q for q in questions if q['project']==p['id']]))
+        out.append(dict(p,agents=list(p['agents'].values()),tasks=list(p['tasks'].values()),links=list(p['links'].values()),events=recent,conversations=list(p['conversations'].values()),questions=[q for q in questions if q['project']==p['id']],requests=[q for q in requests if q['project']==p['id']]))
     return {'projects':out,'updated':time.time(),'mode':'real'}
 
 AGENT_STATES=['working','idle','done','blocked','stopped','unknown']
@@ -192,6 +197,34 @@ def acknowledge_answer(args):
         if not updated:raise ValueError('Nao existe uma resposta registrada para esta pergunta.')
     return {'ok':True,'message':'Recebimento registrado. Nao significa que a acao solicitada foi executada.'}
 
+def send_coordinator_request(args):
+    project,session=query_fields(args,'project','session')
+    message=args.get('message')
+    if not isinstance(message,str) or not message.strip() or len(message)>4000:
+        raise ValueError('Informe uma mensagem de ate 4000 caracteres.')
+    p=next((x for x in snapshot()['projects'] if x['id']==project),None)
+    if not p or not any(c['id']==session for c in p['conversations']):
+        raise ValueError('Conversa nao registrada.')
+    rid=uuid.uuid4().hex
+    with connect() as c:
+        c.execute('INSERT INTO coordinator_requests(project,session,request_id,message,created) VALUES (?,?,?,?,?)',
+                  (project,session,rid,message.strip(),time.time()))
+    return {'ok':True,'request_id':rid,'message':'Consulta registrada para o coordenador da conversa.'}
+
+def get_coordinator_requests(args):
+    project,session=query_fields(args,'project','session')
+    with connect() as c:
+        messages=[dict(row) for row in c.execute('SELECT * FROM coordinator_requests WHERE project=? AND session=? ORDER BY created DESC',(project,session))]
+    return {'project':project,'session':session,'requests':messages}
+
+def reply_coordinator_request(args):
+    project,session,rid,response=query_fields(args,'project','session','request_id','response')
+    with connect() as c:
+        if c.execute('UPDATE coordinator_requests SET response=?, replied=? WHERE project=? AND session=? AND request_id=? AND response IS NULL',
+              (response,time.time(),project,session,rid)).rowcount!=1:
+            raise ValueError('Consulta inexistente ou ja respondida.')
+    return {'ok':True,'request_id':rid}
+
 def tool(name,desc,props=None,required=None,ui=False):
     t={'name':name,'description':desc,'inputSchema':{'type':'object','properties':props or {},'required':required or []}}
     if ui: t['_meta']={'ui':{'resourceUri':URI}}
@@ -227,6 +260,15 @@ TOOLS=[
       **{k:{'type':'string'} for k in ['project','session','question_id','response']},
       'decision':{'type':'string','enum':['approve','reject','reply']}
     },['project','session','question_id','decision']), '_meta':{'ui':{'resourceUri':URI,'visibility':['app']}}},
+    {**tool('enviar_consulta_coordenador','Somente interface: registra mensagem expressa do usuario para o coordenador da conversa selecionada.',{
+        **{k:{'type':'string'} for k in ['project','session','message']}
+    },['project','session','message']), '_meta':{'ui':{'resourceUri':URI,'visibility':['app']}}},
+    tool('consultar_solicitacoes','Consulta mensagens e perguntas enviadas pelo usuario para o coordenador desta conversa. Consulte ao retomar e nos marcos do trabalho. Nao leia mensagens de outras conversas.',{
+        'project':{'type':'string'},'session':{'type':'string'}
+    },['project','session']),
+    tool('responder_solicitacao','Registra para o usuario a resposta factual do coordenador a uma consulta da sua conversa.',{
+        **{k:{'type':'string'} for k in ['project','session','request_id','response']}
+    },['project','session','request_id','response']),
     tool('registrar_agente','Registra uma atualização factual de um agente ou tarefa quando hooks não estiverem disponíveis. Não invente atividades.',{
         **{k:{'type':'string'} for k in ['project','session','agent','name','activity','task','title','parent','conversation_title']},
         'status':{'type':'string','enum':['working','idle','done','blocked','stopped','unknown']},
@@ -238,7 +280,7 @@ def result(data): return {'content':[{'type':'text','text':json.dumps(data,ensur
 
 def dispatch(method,p):
     if method=='initialize':
-        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.3.0'}}
+        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.4.0'}}
     if method=='ping': return {}
     if method=='tools/list': return {'tools':TOOLS}
     if method=='resources/list': return {'resources':[{'uri':URI,'name':'Mission Control','mimeType':MIME}]}
@@ -254,6 +296,9 @@ def dispatch(method,p):
         if n=='consultar_respostas': return result(get_answers(a))
         if n=='responder_pergunta': return result(answer_question(a))
         if n=='confirmar_recebimento': return result(acknowledge_answer(a))
+        if n=='enviar_consulta_coordenador': return result(send_coordinator_request(a))
+        if n=='consultar_solicitacoes': return result(get_coordinator_requests(a))
+        if n=='responder_solicitacao': return result(reply_coordinator_request(a))
         if n=='registrar_agente':
             required=['project','session','agent','name','status','activity']
             if not all(isinstance(a.get(k),str) and a[k] for k in required): raise ValueError('Campos obrigatórios ausentes')

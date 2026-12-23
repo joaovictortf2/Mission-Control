@@ -62,3 +62,10 @@ O painel consolida os projetos e os escritórios registrados nesta instalação.
 ## Versão 1.3 - perguntas e decisões
 
 O coordenador usa registrar_pergunta para publicar dúvidas e solicitações de aprovação de um agente já registrado. Use project, session, agent, question_id e question; o ID deve permanecer fixo e apontar para uma única pergunta. O usuário escolhe Aprovar, Recusar ou Responder na caixa Perguntas e decisões e confirma a ação. A resposta fica gravada na instalação local, sem executar a tarefa solicitada. O coordenador deve chamar consultar_respostas para a sua sessão antes de retomar etapas bloqueadas; após ler a decisão, use confirmar_recebimento. O painel não envia mensagens diretamente a outros chats nem acorda agentes da nuvem que estejam parados. Uma decisão já registrada não pode ser alterada pelo painel: solicite uma nova pergunta se for necessário reconsiderar.
+
+
+## Versão 1.4 - central em janela própria
+
+Execute Abrir-Mission-Control.bat na pasta do programa (ou o atalho Mission Control criado pelo instalador). A central abre uma janela independente do Edge ou Chrome e usa a mesma base SQLite do MCP. Se o navegador não suportar modo aplicativo, abre uma aba normal. O servidor roda apenas em 127.0.0.1, com token de sessão. Ao fechar a janela, o serviço encerra após 15 minutos sem consultas. Ative notificações pelo botão do painel e permita-as no navegador. O painel precisa estar aberto ou minimizado para avisar; notificações nativas dependem do navegador e das permissões.
+
+Selecione a conversa, escreva em Consultar coordenador ou clique em Solicitar atualização. A ferramenta consultar_solicitacoes permite ao coordenador consultar a fila da própria conversa, e responder_solicitacao registra sua resposta. O painel não inicia, encerra ou acorda agentes da nuvem diretamente, nem sincroniza dispositivos distintos.
