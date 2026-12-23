@@ -1,0 +1,47 @@
+# Mission Control — Claude Desktop
+
+Painel local de acompanhamento de agentes com três visões integradas: escritório virtual, mapa de delegações e gerenciamento de tarefas.
+
+## Prévia imediata
+Abra dashboard.html no navegador. O modo demonstração é fictício e devidamente identificado; não monitora o computador.
+
+## Instalação no Windows
+1. Extraia a pasta ZIP para um local permanente (exemplo: Documentos\mission-control).
+2. Verifique se Python 3.10 ou superior está instalado: abra PowerShell e execute python --version.
+3. No PowerShell, navegue até a pasta extraída (a que contém server.py e instalar.py).
+4. Feche o Claude Desktop completamente, inclusive na bandeja, e execute:
+
+    python instalar.py --desktop
+
+5. Reabra o Claude Desktop e verifique nas configurações de desenvolvedor/conectores se o servidor mission-control está disponível. Em um chat habilitado para ferramentas MCP, diga:
+
+    Abra o Mission Control com a ferramenta abrir_mission_control.
+
+Se a versão/conta do Claude Desktop não disponibilizar MCP Apps locais, a ferramenta ainda fornece os dados em JSON; a interface inline não é garantida nesses ambientes. Não é uma modificação da interface nativa do aplicativo.
+
+## Capturar atividade real do Claude Code
+
+Para registrar eventos de sessões locais do Claude Code, inclusive as da área Code do Claude Desktop que executam hooks do projeto, execute (com seu caminho real):
+
+    python instalar.py --projeto "C:\Caminho\MeuProjeto"
+
+Reabra a sessão do projeto após instalar. Repita essa etapa para cada projeto monitorado. Se o Claude solicitar autorização para executar os hooks, verifique o caminho e aprove apenas se confiar no código. A instalação preserva outros hooks e servidores e gera backup das configurações alteradas.
+
+Os eventos de início/fim da sessão, início/fim de subagente, ferramentas usadas, falhas, permissões, ociosidade e tarefas são armazenados em um banco SQLite local, criado automaticamente ao lado do servidor. O dashboard consulta o servidor a cada cinco segundos quando aberto e conectado. Os eventos que não carregam a identificação do subagente são atribuídos apenas à sessão que os emitiu. O progresso é calculado com tarefas observadas, não por estimativa de conclusão do código. Um agente sem evento recente passa a mostrar "Sem atualização" após 15 minutos; isso não prova que parou.
+
+## Claude Desktop sem Code / outras ferramentas de agentes
+
+As conversas normais não expõem automaticamente todos os eventos do Claude Code. Nesse caso, pode pedir ao Claude para usar registrar_agente para registrar atualizações verificáveis, passando: project, session, agent, name, status, activity. Campos opcionais: task, title, task_status, parent (id do agente que delegou). Use ids estáveis durante a execução e não invente atividades. A interface mostra apenas o que foi reportado.
+
+## Privacidade e escopo
+
+- Não envia dados a servidores externos; interface sem dependências remotas.
+- Os hooks não guardam prompts integrais, parâmetros gerais de ferramentas, saídas ou transcrições; nomes de projeto, agentes, tarefas, ferramentas e estados são registrados.
+- O mapa representa delegações observadas ou registradas, não acesso a pensamentos internos nem mensagens privadas.
+- Não mede tokens, não controla agentes e não interrompe sua execução.
+- Os dados permanecem no arquivo mission-control.sqlite3 até que você o exclua (com o Claude fechado). Os registros são locais e não têm expiração automática.
+- Para desinstalar: feche Claude; restaure os backups das configurações se não houve outras alterações, ou remova somente a entrada mission-control do mcpServers e os comandos com server.py --hook de .claude/settings.local.json. Não apague outras configurações.
+
+## Requisitos
+
+Python 3.10+, Claude Desktop atualizado, suporte a servidor MCP local e, para o painel dentro do chat, suporte a MCP Apps. Nenhum pacote Python ou npm adicional é necessário. A interface é responsiva.
