@@ -15,12 +15,33 @@ def write(path,data):
     temp=path.with_name(path.name+'.mission-control.tmp')
     temp.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     os.replace(temp,path);print('Configurado:',path)
-def desktop():
-    if sys.platform=='win32': root=pathlib.Path(os.environ['APPDATA'])/'Claude'
-    elif sys.platform=='darwin': root=pathlib.Path.home()/'Library/Application Support/Claude'
-    else: raise ValueError('Para Linux, edite manualmente a configuração do seu cliente MCP.')
-    if not root.is_dir(): raise ValueError('Pasta Claude não encontrada. Inicie o Claude Desktop pelo menos uma vez.')
-    path=root/'claude_desktop_config.json';config=read(path)
+def desktop_candidates():
+    if sys.platform=='win32':
+        local=pathlib.Path(os.environ['LOCALAPPDATA'])
+        roots=[pathlib.Path(os.environ['APPDATA'])/'Claude', local/'Claude-3p']
+        for pattern in ('Claude_*','AnthropicPBC.Claude_*'):
+            roots.extend(x/'LocalCache'/'Roaming'/'Claude' for x in (local/'Packages').glob(pattern))
+            roots.extend((local/'Claude-Data').glob(pattern))
+        return [root/'claude_desktop_config.json' for root in roots if root.is_dir()]
+    if sys.platform=='darwin':
+        return [pathlib.Path.home()/'Library/Application Support/Claude'/'claude_desktop_config.json']
+    return []
+def locate(explicit=None):
+    if explicit:
+        path=pathlib.Path(explicit).expanduser().resolve()
+        if path.name.lower()!='claude_desktop_config.json' or not path.parent.is_dir():
+            raise ValueError('Informe o caminho completo do arquivo claude_desktop_config.json em uma pasta existente.')
+        return path
+    candidates=desktop_candidates()
+    existing=[p for p in candidates if p.is_file()]
+    if len(existing)==1:return existing[0]
+    if not existing and len(candidates)==1:return candidates[0]
+    if not candidates:raise ValueError('Nenhuma pasta de configuracao do Claude encontrada. Abra o Claude Desktop instalado, acesse Configuracoes > Desenvolvedor > Editar configuracao e depois tente novamente. Se estiver usando somente o navegador, a integracao local exige o aplicativo instalado.')
+    print('Mais de uma pasta possivel:')
+    for p in existing or candidates:print('  ',p)
+    raise ValueError('Selecione a configuracao do aplicativo com --config "CAMINHO_COMPLETO". Nenhum arquivo foi alterado.')
+def desktop(explicit=None):
+    path=locate(explicit);config=read(path)
     entry={'command':sys.executable,'args':[str(BASE/'server.py')]}
     servers=config.setdefault('mcpServers',{})
     if 'mission-control' in servers and servers['mission-control']!=entry: raise ValueError('Já existe um MCP com este nome. Revise a configuração manualmente.')
@@ -38,10 +59,14 @@ def project(directory):
         if entry not in group: group.append(entry)
     write(path,config)
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--desktop',action='store_true');p.add_argument('--projeto');a=p.parse_args()
-    if not a.desktop and not a.projeto:p.print_help();sys.exit(1)
+    p=argparse.ArgumentParser();p.add_argument('--desktop',action='store_true');p.add_argument('--projeto');p.add_argument('--config');p.add_argument('--localizar',action='store_true');a=p.parse_args()
+    if not a.desktop and not a.projeto and not a.localizar:p.print_help();sys.exit(1)
     try:
-        if a.desktop:desktop()
+        if a.localizar:
+            print('Configuracoes encontradas:')
+            for candidate in desktop_candidates():print(candidate, '(arquivo existente)' if candidate.exists() else '(pasta existente)')
+            print('Nenhum arquivo alterado.')
+        if a.desktop:desktop(a.config)
         if a.projeto:project(a.projeto)
         print('Finalize completamente e reabra o Claude Desktop; reabra as sessões do Claude Code.')
     except Exception as e:print('Erro:',e,file=sys.stderr);sys.exit(1)
