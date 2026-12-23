@@ -1,33 +1,45 @@
 # Mission Control
 
-**Central de acompanhamento de agentes para Claude Desktop | v1.5.6**
+**Central independente de agentes | v1.6.0**
 
-Um painel local para acompanhar escritórios de agentes, projetos e conversas, registrar decisões de aprovação, consultar coordenadores e receber avisos de atividade. Inclui dashboard, escritório virtual, mapa de delegações, Kanban e uma janela independente do navegador.
+Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefas e decisões em uma única janela, sem precisar manter Claude ou ChatGPT aberto.
 
 ## Instalação rápida (Windows)
 
-1. Instale o [Claude Desktop](https://claude.com/download) e abra-o ao menos uma vez.
-2. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/) e confirme que `python` ou `py` funciona no terminal.
-3. Baixe o arquivo [Instalar-Mission-Control-v1.5.6.bat](installers/Instalar-Mission-Control-v1.5.6.bat) (no GitHub, use a opção de baixar o arquivo).
-4. Feche completamente o Claude Desktop, inclusive na bandeja do Windows.
-5. Execute o BAT e confirme a extração dos arquivos e o registro do servidor MCP.
-6. Caso use Claude Code local, informe a pasta do projeto quando solicitado. Para agentes na nuvem, pressione Enter para pular essa etapa.
-7. Se desejar, confirme a criação do atalho **Mission Control** na área de trabalho.
-8. Confirme **Abrir Mission Control automaticamente ao iniciar Claude Desktop?** (S recomendado).
-9. Reabra o Claude Desktop. A janela própria será aberta por um monitor independente do Claude. Se já estiver ativa, não abre uma segunda.
+1. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/).
+2. Baixe [Instalar-Mission-Control-v1.6.0.bat](installers/Instalar-Mission-Control-v1.6.0.bat) usando a opção de download do GitHub.
+3. Feche o Mission Control anterior. Se for configurar Claude ou Codex, feche também as sessões dessas plataformas.
+4. Execute o BAT e confirme a extração. O banco existente na pasta de instalação não é substituído.
+5. Escolha se deseja instalar o componente opcional pywebview (requer internet e WebView2). Sem ele, a central abre em uma janela de aplicativo do Edge/Chrome sem abas.
+6. Crie o atalho no desktop; se desejar, habilite a abertura automática com o Windows.
+7. Selecione apenas as integrações desejadas: Claude Desktop, Codex CLI local e/ou hooks do Claude Code.
+8. Abra pelo atalho **Mission Control** ou por `Abrir-Mission-Control.bat`. Não precisa abrir nenhuma IA.
 
-O instalador v1.5.6 aceita arquivos com finais de linha Windows (CRLF) ou Unix (LF), incluindo downloads diretos do GitHub. Se a instalação anterior falhou com IndexError, baixe novamente a versão atual. Para verificar o pacote sem instalar, execute o BAT com /verificar.
+O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.6.0.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
 
-O BAT contém os arquivos necessários. Não requer instalação de dependências Python, privilégios administrativos ou desativação de proteções do Windows. Configurações existentes são preservadas e recebem backup.
+## Plataformas
 
-> Se já houver uma instalação anterior registrada com caminho diferente, o instalador não a substitui silenciosamente. Use a instalação original ou revise a entrada MCP antes de migrar.
+| Plataforma | Integração |
+|---|---|
+| Claude Desktop/Cowork | MCP local; o coordenador reporta atividades e consulta a fila |
+| Claude Code | Hooks locais opcionais e MCP |
+| Codex local | MCP via CLI; o agente reporta atividades e consulta a fila |
+| ChatGPT na web | Importação manual de JSON, sem sincronização ou entrega de consultas automática |
+
+O filtro de plataforma atua sobre agentes, conversas, tarefas, perguntas e atividades. Use o mesmo identificador de projeto para reunir conversas de diferentes plataformas e um ID de sessão exclusivo para cada conversa. Registros anteriores são identificados como Claude por compatibilidade.
+
+### Codex
+
+A opção do instalador usa `codex mcp add` para registrar o servidor local sem alterar outras entradas. Requer o CLI disponível no PATH. Se já houver uma entrada diferente com o mesmo nome, o instalador não a substitui. Reinicie o Codex após registrar. Para ativar posteriormente, execute `python instalar.py --codex` na pasta do programa. Envie o prompt de coordenador abaixo ao iniciar cada conversa. O relato ocorre quando o agente usa as ferramentas MCP, não captura automática de todas as conversas.
+
+### ChatGPT na web
+
+Abra **Importar atualização de outra conversa**, copie o prompt para a conversa do ChatGPT, cole o JSON devolvido no painel e confirme. A importação registra apenas atualizações declaradas no JSON. A conversa importada não recebe perguntas ou consultas da central. Uma integração automática com o ChatGPT na web exigirá um servidor MCP remoto autorizado (ou túnel MCP seguro), autenticação e permissões do plano; esta versão não expõe o banco na internet.
 
 ## Como abrir a central
 
-- **Janela própria (independente):** abra o atalho Mission Control ou execute `Abrir-Mission-Control.bat` na pasta `%LOCALAPPDATA%\MissionControlClaude`.
-- **Dentro do Claude:** envie no chat a mensagem:
-
-  > Abra o Mission Control utilizando a ferramenta MCP abrir_mission_control.
+- **Janela própria:** atalho Mission Control na área de trabalho, ou `Abrir-Mission-Control.bat` em `%LOCALAPPDATA%\MissionControlClaude`.
+- **Dentro do Claude (opcional):** peça para abrir o Mission Control utilizando a ferramenta MCP abrir_mission_control.
 
 O painel consulta o banco de dados local a cada cinco segundos enquanto aberto. No escritório virtual, cada mesa exibe a atividade atual, a indicação **Aguardando resposta** se houver pergunta pendente daquele agente, ou **Ocioso** quando aguarda trabalho. Agentes sem atualização permanecem identificados como tal, sem supor que estão trabalhando. Selecione uma conversa para isolar agentes, tarefas, perguntas e delegações. Selecione **Todos os projetos / Todas as conversas** para obter a visão consolidada.
 

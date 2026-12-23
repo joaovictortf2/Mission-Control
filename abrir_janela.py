@@ -7,9 +7,10 @@ STATE=ROOT/'window-state.json'
 AUTO_OPEN=ROOT/'auto-open.flag'
 BROWSER_PROFILE=ROOT/'browser-profile'
 IDLE_TIMEOUT=900
-WINDOW_VERSION='1.5.6'
+WINDOW_VERSION='1.6.0'
 ALLOWED={
     'consultar_progresso':lambda a:server.snapshot(),
+    'importar_escritorio':server.import_office,
     'responder_pergunta':server.answer_question,
     'enviar_consulta_coordenador':server.send_coordinator_request,
     'dispensar_resposta_coordenador':server.dismiss_coordinator_reply,
@@ -96,6 +97,22 @@ def serve():
         except (OSError,ValueError):pass
 
 def open_app(url):
+    # Native desktop window when the optional WebView2 wrapper is installed.
+    import importlib.util
+    if sys.platform=='win32' and importlib.util.find_spec('webview'):
+        subprocess.Popen([sys.executable,str(pathlib.Path(__file__).resolve()),'--native-window',url],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        return
+    open_browser_app(url)
+
+def native_window(url):
+    try:
+        import webview
+        webview.create_window('Mission Control',url,width=1380,height=900,min_size=(700,500))
+        webview.start(gui='edgechromium')
+    except Exception:
+        open_browser_app(url)
+
+def open_browser_app(url):
     folders=[os.environ.get('ProgramFiles(x86)',''),os.environ.get('ProgramFiles',''),os.environ.get('LOCALAPPDATA','')]
     candidates=[]
     for name in (r'Microsoft\Edge\Application\msedge.exe',r'Google\Chrome\Application\chrome.exe'):
@@ -159,6 +176,7 @@ def watch_claude():
 if __name__=='__main__':
     if '--watch-claude' in sys.argv:watch_claude()
     elif '--serve' in sys.argv:serve()
+    elif '--native-window' in sys.argv:native_window(sys.argv[sys.argv.index('--native-window')+1])
     else:
         try:launch()
         except Exception as e:print('Mission Control:',e,file=sys.stderr);sys.exit(1)

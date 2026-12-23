@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-INSTALLER = Path(__file__).parent / 'installers' / 'Instalar-Mission-Control-v1.5.6.bat'
+INSTALLER = Path(__file__).parent / 'installers' / 'Instalar-Mission-Control-v1.6.0.bat'
 MARKER = b'\n:MC_PAYLOAD\n'
 
 

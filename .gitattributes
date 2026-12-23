@@ -4,3 +4,4 @@
 *.html text eol=lf
 *.md text eol=lf
 installers/Instalar-Mission-Control-v1.5.6.bat -text
+installers/Instalar-Mission-Control-v1.6.0.bat -text

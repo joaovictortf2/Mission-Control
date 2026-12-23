@@ -5,6 +5,8 @@ ROOT = pathlib.Path(__file__).resolve().parent
 DB = ROOT / 'mission-control.sqlite3'
 URI = 'ui://mission-control/dashboard.html'
 MIME = 'text/html;profile=mcp-app'
+PLATFORM = 'claude'
+PLATFORMS = ('claude','codex','chatgpt','manual')
 
 @contextmanager
 def connect():
@@ -37,7 +39,7 @@ def hook(raw):
     name = raw.get('hook_event_name','')
     session = short(raw.get('session_id') or 'unknown', 100)
     agent = short(raw.get('agent_id') or session, 100)
-    evt = {'project':short(raw.get('cwd') or 'Projeto local', 500),'session':session,'agent':agent,'name':short(raw.get('agent_type') or raw.get('teammate_name') or ('Orquestrador' if agent==session else '')), 'kind':name,'source':'hook'}
+    evt = {'project':short(raw.get('cwd') or 'Projeto local', 500),'session':session,'agent':agent,'name':short(raw.get('agent_type') or raw.get('teammate_name') or ('Orquestrador' if agent==session else '')), 'kind':name,'source':'hook','platform':PLATFORM}
     tool = short(raw.get('tool_name'), 80)
     labels = {'SessionStart':'Sessão iniciada','SessionEnd':'Sessão encerrada','SubagentStart':'Subagente iniciado','SubagentStop':'Subagente encerrou seu turno','Stop':'Turno encerrado','StopFailure':'Falha no turno','Notification':'Notificação do Claude','PermissionRequest':'Aguardando permissão','PermissionDenied':'Permissão negada','TeammateIdle':'Agente ocioso','TaskCreated':'Tarefa criada','TaskCompleted':'Tarefa concluída','UserPromptSubmit':'Novo pedido recebido','PreToolUse':'Executando '+tool,'PostToolUse':'Finalizou '+tool,'PostToolUseFailure':'Falha em '+tool}
     status = {'SessionStart':'idle','SessionEnd':'stopped','SubagentStart':'working','SubagentStop':'done','Stop':'idle','StopFailure':'blocked','PermissionRequest':'blocked','PermissionDenied':'blocked','TeammateIdle':'idle','UserPromptSubmit':'working','PreToolUse':'working','PostToolUse':'working','PostToolUseFailure':'blocked'}
@@ -62,7 +64,7 @@ def snapshot():
     for row in rows:
         e=json.loads(row['data']); p=projects.setdefault(e['project'],{'id':e['project'],'name':pathlib.Path(e['project']).name or e['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
         sid=e['session']
-        conv=p['conversations'].setdefault(sid,{'id':sid,'title':sid,'updated':row['ts']})
+        conv=p['conversations'].setdefault(sid,{'id':sid,'title':sid,'updated':row['ts'],'platform':e.get('platform','claude')})
         if e.get('conversation_title'): conv['title']=e['conversation_title']
         conv['updated']=row['ts']
         if e.get('kind')=='office_task':
@@ -77,11 +79,12 @@ def snapshot():
         a=p['agents'].setdefault(aid,{'id':aid,'name':e.get('name') or e['agent'],'status':'idle','activity':'','updated':row['ts'],'session':e['session']})
         if e.get('name'): a['name']=e['name']
         if e.get('source'): a['source']=e['source']
+        a['platform']=conv['platform']
         if e.get('status'): a['status']=e['status']
         if e.get('activity'): a['activity']=e['activity']
         a['updated']=row['ts']
         if e.get('parent'):
-            parent=e['session']+':'+e['parent']; p['agents'].setdefault(parent,{'id':parent,'name':'Orquestrador','status':'working','activity':'Coordenando agentes','updated':row['ts'],'session':e['session']})
+            parent=e['session']+':'+e['parent']; p['agents'].setdefault(parent,{'id':parent,'name':'Orquestrador','status':'working','activity':'Coordenando agentes','updated':row['ts'],'session':e['session'],'platform':conv['platform']})
             p['links'][parent+'>'+aid]={'from':parent,'to':aid,'label':'Delegação'}
         if e.get('task'):
             tid=e['session']+':'+e['task']; t=p['tasks'].setdefault(tid,{'id':tid,'title':'Tarefa '+e['task'],'status':'todo','agent':aid,'session':sid})
@@ -103,7 +106,9 @@ def snapshot():
 AGENT_STATES=['working','idle','done','blocked','stopped','unknown']
 TASK_STATES=['todo','working','done','blocked']
 
-def sync_office(args):
+def sync_office(args, platform=None):
+    platform=platform or PLATFORM
+    if platform not in PLATFORMS:raise ValueError('Plataforma invalida.')
     def field(obj,key,limit=240,optional=False):
         value=obj.get(key,'')
         if not isinstance(value,str) or len(value)>limit or (not optional and not value.strip()):
@@ -117,7 +122,7 @@ def sync_office(args):
     if not isinstance(agents,list) or not 1<=len(agents)<=80 or not isinstance(tasks,list) or len(tasks)>300:
         raise ValueError('Envie de 1 a 80 agentes e ate 300 tarefas por sincronizacao.')
     events=[]; known=set(); ids=set()
-    base={'project':project,'session':session,'source':'coordinator'}
+    base={'project':project,'session':session,'source':'coordinator','platform':platform}
     if conversation_title:base['conversation_title']=conversation_title
     for obj in agents:
         if not isinstance(obj,dict):raise ValueError('Agente invalido')
@@ -132,6 +137,8 @@ def sync_office(args):
         if parent:e['parent']=parent
         events.append(e)
     previous=next((p for p in snapshot()['projects'] if p['id']==project),None)
+    if previous and any(c['id']==session and c.get('platform','claude')!=platform for c in previous['conversations']):
+        raise ValueError('ID de conversa pertence a outra plataforma. Use um ID exclusivo.')
     prior_ids={x['id'][len(session)+1:] for x in (previous or {}).get('agents',[]) if x.get('session')==session}
     available=known|prior_ids
     if any(e.get('parent') and e['parent'] not in available for e in events):
@@ -150,6 +157,11 @@ def sync_office(args):
         now=time.time()
         c.executemany('INSERT INTO events(ts,data) VALUES (?,?)',[(now,json.dumps(e,ensure_ascii=False)) for e in events])
     return {'ok':True,'project':project,'session':session,'agents_updated':len(agents),'tasks_updated':len(tasks),'source':'coordinator','message':'Estado registrado. Repita quando houver mudancas verificadas.'}
+
+def import_office(args):
+    if args.get('platform') not in ('chatgpt','manual'):raise ValueError('Selecione ChatGPT ou Manual.')
+    if not isinstance(args.get('office'),dict):raise ValueError('Informe um objeto JSON.')
+    return sync_office(args['office'],platform=args['platform'])
 
 def query_fields(args,*keys):
     values=[]
@@ -206,8 +218,10 @@ def send_coordinator_request(args):
     if not isinstance(message,str) or not message.strip() or len(message)>4000:
         raise ValueError('Informe uma mensagem de ate 4000 caracteres.')
     p=next((x for x in snapshot()['projects'] if x['id']==project),None)
-    if not p or not any(c['id']==session for c in p['conversations']):
-        raise ValueError('Conversa nao registrada.')
+    conversation=next((c for c in (p or {}).get('conversations',[]) if c['id']==session),None)
+    if not conversation:raise ValueError('Conversa nao registrada.')
+    if conversation.get('platform') in ('chatgpt','manual'):
+        raise ValueError('Conversa importada sem conexao ativa com coordenador.')
     rid=uuid.uuid4().hex
     with connect() as c:
         c.execute('INSERT INTO coordinator_requests(project,session,request_id,message,created) VALUES (?,?,?,?,?)',
@@ -294,9 +308,10 @@ def result(data): return {'content':[{'type':'text','text':json.dumps(data,ensur
 
 def dispatch(method,p):
     if method=='initialize':
-        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.5.6'}}
+        return {'protocolVersion':p.get('protocolVersion','2025-11-25'),'capabilities':{'tools':{},'resources':{}},'serverInfo':{'name':'Mission Control','version':'1.6.0'}}
     if method=='ping': return {}
-    if method=='tools/list': return {'tools':TOOLS}
+    if method=='tools/list':
+        return {'tools':[t for t in TOOLS if not (PLATFORM=='codex' and t.get('_meta',{}).get('ui',{}).get('visibility')==['app'])]}
     if method=='resources/list': return {'resources':[{'uri':URI,'name':'Mission Control','mimeType':MIME}]}
     if method=='resources/templates/list': return {'resourceTemplates':[]}
     if method=='resources/read':
@@ -304,6 +319,8 @@ def dispatch(method,p):
         return {'contents':[{'uri':URI,'mimeType':MIME,'text':(ROOT/'dashboard.html').read_text(encoding='utf-8')}]}
     if method=='tools/call':
         n=p.get('name'); a=p.get('arguments',{})
+        if PLATFORM=='codex' and n in ('responder_pergunta','enviar_consulta_coordenador','dispensar_resposta_coordenador'):
+            raise ValueError('Acao exclusiva da interface local do usuario.')
         if n in ('abrir_mission_control','consultar_progresso'): return result(snapshot())
         if n=='sincronizar_escritorio': return result(sync_office(a))
         if n=='registrar_pergunta': return result(register_question(a))
@@ -319,7 +336,10 @@ def dispatch(method,p):
             if not all(isinstance(a.get(k),str) and a[k] for k in required): raise ValueError('Campos obrigatórios ausentes')
             if a['status'] not in ('working','idle','done','blocked','stopped','unknown'): raise ValueError('Status inválido')
             event={k:short(a[k],500 if k=='project' else 240) for k in required+['task','title','parent','task_status','conversation_title'] if k in a}
-            event['source']='coordinator'
+            previous=next((p for p in snapshot()['projects'] if p['id']==event['project']),None)
+            if previous and any(c['id']==event['session'] and c.get('platform','claude')!=PLATFORM for c in previous['conversations']):
+                raise ValueError('ID de conversa pertence a outra plataforma.')
+            event['source']='coordinator';event['platform']=PLATFORM
             record(event); return result({'ok':True})
         raise ValueError('Ferramenta desconhecida')
     raise ValueError('Método desconhecido: '+method)
@@ -339,6 +359,10 @@ def serve():
 if __name__=='__main__':
     sys.stdin.reconfigure(encoding='utf-8')
     sys.stdout.reconfigure(encoding='utf-8')
+    if '--platform' in sys.argv:
+        ix=sys.argv.index('--platform')
+        PLATFORM=sys.argv[ix+1] if ix+1<len(sys.argv) else ''
+        if PLATFORM not in PLATFORMS:sys.exit('Plataforma invalida')
     if '--hook' in sys.argv:
         try: hook(json.load(sys.stdin))
         except Exception as ex: print('Mission Control:',ex,file=sys.stderr)

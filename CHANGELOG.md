@@ -2,6 +2,13 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## v1.6.0
+- Central independente com atalho próprio e abertura opcional ao iniciar o Windows.
+- Janela nativa opcional via pywebview, com alternativa em modo aplicativo do navegador.
+- Integração opcional com Codex local, identificação e filtro de plataformas.
+- Importação manual para ChatGPT web; sem acesso remoto automático.
+- Mantém os dados e integrações anteriores.
+
 ## v1.5.6
 - Corrige leitura do pacote integrado em arquivos BAT baixados com finais de linha LF ou CRLF.
 - Exibe mensagem clara quando o pacote está ausente e mantém a verificação SHA-256 antes da extração.
