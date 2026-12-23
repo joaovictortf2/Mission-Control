@@ -1,6 +1,6 @@
 # Mission Control
 
-**Central de acompanhamento de agentes para Claude Desktop | v1.5.5**
+**Central de acompanhamento de agentes para Claude Desktop | v1.5.6**
 
 Um painel local para acompanhar escritórios de agentes, projetos e conversas, registrar decisões de aprovação, consultar coordenadores e receber avisos de atividade. Inclui dashboard, escritório virtual, mapa de delegações, Kanban e uma janela independente do navegador.
 
@@ -8,13 +8,15 @@ Um painel local para acompanhar escritórios de agentes, projetos e conversas, r
 
 1. Instale o [Claude Desktop](https://claude.com/download) e abra-o ao menos uma vez.
 2. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/) e confirme que `python` ou `py` funciona no terminal.
-3. Baixe o arquivo [Instalar-Mission-Control-v1.5.5.bat](installers/Instalar-Mission-Control-v1.5.5.bat) (no GitHub, use a opção de baixar o arquivo).
+3. Baixe o arquivo [Instalar-Mission-Control-v1.5.6.bat](installers/Instalar-Mission-Control-v1.5.6.bat) (no GitHub, use a opção de baixar o arquivo).
 4. Feche completamente o Claude Desktop, inclusive na bandeja do Windows.
 5. Execute o BAT e confirme a extração dos arquivos e o registro do servidor MCP.
 6. Caso use Claude Code local, informe a pasta do projeto quando solicitado. Para agentes na nuvem, pressione Enter para pular essa etapa.
 7. Se desejar, confirme a criação do atalho **Mission Control** na área de trabalho.
 8. Confirme **Abrir Mission Control automaticamente ao iniciar Claude Desktop?** (S recomendado).
 9. Reabra o Claude Desktop. A janela própria será aberta por um monitor independente do Claude. Se já estiver ativa, não abre uma segunda.
+
+O instalador v1.5.6 aceita arquivos com finais de linha Windows (CRLF) ou Unix (LF), incluindo downloads diretos do GitHub. Se a instalação anterior falhou com IndexError, baixe novamente a versão atual. Para verificar o pacote sem instalar, execute o BAT com /verificar.
 
 O BAT contém os arquivos necessários. Não requer instalação de dependências Python, privilégios administrativos ou desativação de proteções do Windows. Configurações existentes são preservadas e recebem backup.
 
