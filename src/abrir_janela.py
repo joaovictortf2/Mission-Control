@@ -8,7 +8,7 @@ STATE=ROOT/'window-state.json'
 AUTO_OPEN=ROOT/'auto-open.flag'
 BROWSER_PROFILE=ROOT/'browser-profile'
 IDLE_TIMEOUT=900
-WINDOW_VERSION='1.8.0'
+WINDOW_VERSION='1.8.1'
 def local_snapshot(_):
     return dict(server.snapshot(),discovery=dict(discovery.STATUS))
 

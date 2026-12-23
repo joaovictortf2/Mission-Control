@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const html = fs.readFileSync(__dirname + '/dashboard.html', 'utf8');
+const html = fs.readFileSync(__dirname + '/../src/dashboard.html', 'utf8');
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 new vm.Script(script); // Check syntax of the full dashboard.
 const inbox = script.slice(script.indexOf('const questionDrafts='), script.indexOf('const coordinatorDrafts='));

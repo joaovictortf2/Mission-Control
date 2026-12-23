@@ -2,6 +2,11 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## v1.8.1
+- Reorganiza o repositorio em `src/`, `tests/`, `installers/` e `docs/`.
+- Mantem os instaladores anteriores e separa o manual da documentacao de desenvolvimento.
+- Nenhuma alteracao de funcionalidade ou banco de dados.
+
 ## v1.8.0
 - Kanban com arrastar e soltar para solicitar execução ou delegar a um agente.
 - Fila persistente, seleção de conversa conectada e tentativa de acordar Codex local por comando oficial.

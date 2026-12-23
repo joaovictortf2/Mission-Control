@@ -37,7 +37,7 @@ def read_threads(command, timeout=12):
                 if 'error' in msg:raise RuntimeError('API local recusou a consulta de metadados')
                 return msg['result']
     try:
-        send('initialize',{'clientInfo':{'name':'mission_control','title':'Mission Control','version':'1.8.0'}},0)
+        send('initialize',{'clientInfo':{'name':'mission_control','title':'Mission Control','version':'1.8.1'}},0)
         receive(0);send('initialized')
         items=[];cursor=None
         for ix in range(1,21):
