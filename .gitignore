@@ -1,0 +1,17 @@
+# Dados locais e credenciais: nunca versionar
+__pycache__/
+*.py[cod]
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+window-state.json
+.window-state-*.tmp
+.env
+.env.*
+!.env.example
+*.bak
+*.log
+.claude/settings.local.json
+.venv/
+dist/
