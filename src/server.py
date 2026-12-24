@@ -308,11 +308,13 @@ def cloud_cursor(source):
     with connect() as c:
         return c.execute('SELECT COALESCE(MAX(seq),0) FROM cloud_receipts WHERE source=?',(source,)).fetchone()[0]
 
-def ingest_cloud_page(source,after,records):
+def ingest_cloud_page(source,after,records,start=None):
     """Validate all entries before committing event rows and cursor receipts atomically."""
     if not isinstance(source,str) or not re.fullmatch(r'[a-f0-9]{64}',source) or type(after) is not int or after<0 or not isinstance(records,list) or len(records)>100:
         raise ValueError('Pagina de nuvem invalida.')
-    batch=[];cursor=after;seen=set()
+    start=after if start is None else start
+    if type(start) is not int or start<after:raise ValueError('Pagina de nuvem invalida.')
+    batch=[];cursor=start;seen=set()
     for entry in records:
         if not isinstance(entry,dict) or type(entry.get('seq')) is not int or entry['seq']!=cursor+1 or entry['seq']>2**63-1:
             raise ValueError('Sequencia de nuvem invalida.')

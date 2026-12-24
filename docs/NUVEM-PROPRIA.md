@@ -86,6 +86,28 @@ Edite `config.local.json`: informe `supabaseUrl`, `publishableKey`, `gatewayOrig
 
 Publique somente o conteúdo de `dist/`, mantendo os arquivos relativos juntos. Para configurar o caminho de consentimento acima, organize uma raiz estática contendo `_headers` no nível raiz e os demais arquivos de `dist/` em `oauth/consent/` (incluindo `vendor/`), e faça upload desse diretório pelo painel **Workers & Pages → Create application → Pages → Direct Upload**. Use o URL HTTPS real que sua hospedagem fornecer e confira os cabeçalhos CSP, `frame-ancestors 'none'`, `Cache-Control: no-store`, `Referrer-Policy` e `X-Content-Type-Options`. Se a origem real mudar, atualize a configuração do Worker, do Supabase e, quando necessário, reconstrua o portal. Não publique o código-fonte do portal sem o build.
 
+### Alternativa mais simples: portal e gateway no mesmo Worker
+
+Com `cloud/consent/config.local.json` preenchido (`gatewayOrigin` igual ao endereço do seu Worker) e as dependências instaladas, execute na raiz do código:
+
+```powershell
+node cloud/montar.mjs ..\minha-nuvem nome-do-worker
+```
+
+A pasta gerada contém o gateway, o portal em `/oauth/consent/`, os cabeçalhos de segurança e o `wrangler.toml` preenchido somente com valores públicos. Publique-a com `npx wrangler@4 deploy` ou por um repositório **privado** seu ligado ao Cloudflare. O segredo `MC_GATEWAY_KEY` continua sendo cadastrado apenas nos segredos do Worker. Use a mesma origem como Site URL no Supabase.
+
+### Contas por convite e login com Google
+
+Depois da primeira migração, crie o seu usuário e execute `supabase/migrations/20261224000200_accounts_and_pairing.sql` uma única vez. O usuário mais antigo do projeto vira o responsável; confira o resultado antes de continuar. Ative o provedor **Google** no Supabase, com um cliente OAuth do tipo aplicativo web seu, e inclua `"loginProviders": ["google"]` em `config.local.json`. Não solicite escopos além de `openid`, e-mail e perfil.
+
+Entrar com Google não dá acesso por si só: a pessoa precisa de um convite, criado na página da conta do responsável (até 10 usos, 7 dias). O limite é de 20 contas, 2.000 registros, 30 dias e 20 MB por conta. O registro mais recente é preservado. Quem administra o Supabase consegue ler os dados das pessoas convidadas e deve avisá-las.
+
+O botão **Entrar** do aplicativo usa o endereço em `CLOUD_ORIGIN` (`src/branding.py`). O retorno acontece em `127.0.0.1`, com código de uso único, válido por 2 minutos e ligado ao pedido feito naquele aplicativo. Altere `CLOUD_ORIGIN` ao distribuir a sua própria versão, ou use a aba **Nuvem própria**.
+
+### Login com senha, sem servidor de e-mail
+
+No plano gratuito, o Supabase só permite alterar os modelos de e-mail com SMTP próprio, e o modelo padrão envia um link, não o código que o portal aceita. Para uso individual, crie seu usuário em **Authentication → Users → Add user**, com e-mail confirmado e senha exclusiva, e entre no portal com a senha. O Supabase Auth guarda e valida a senha; o Mission Control não a armazena. Depois disso, desligue **Allow new users to sign up**. O código por e-mail continua disponível para quem configurar SMTP.
+
 ## 5. Conectar seu aplicativo Windows e as plataformas
 
 1. No seu portal de consentimento, entre com o seu e-mail, confirme o OTP e gere uma **credencial de leitura**. Ela aparece uma única vez; não é a chave do Supabase nem o segredo da API.

@@ -1,9 +1,11 @@
-import {authorizationId,callback,checkedRedirect,consentDetails,existingConsent,readerRequest,TOKEN_ID,validateConfig} from "./security.mjs";
+import {checkedRedirect,consentDetails,desktopRedirect,entry,existingConsent,inviteCode,portalRequest,readerRequest,restorePending,TOKEN_ID,validateConfig} from "./security.mjs";
 const $=id=>document.getElementById(id);
-const panels=["loading","login","consent","existing","reader"];
+const panels=["loading","login","join","pair","consent","existing","reader"];
+const PENDING="mc-pending", VERIFIER="mc-auth-code-verifier";
 const providerName=p=>p==="chatgpt"?"ChatGPT":"Claude";
 let auth, config, requestId, user=null, request=null, existing=null, email="", busy=false, attempts=0, cooldownUntil=0;
-let receipt=null;
+let signInFailures=0, signInBlockedUntil=0;
+let receipt=null, desktop=null, invite=null, confirmLeave=false;
 function panel(id){for(const p of panels) $(p).hidden=p!==id;}
 function notice(text,error=false){$("message").textContent=text;$("message").dataset.error=String(error);}
 function setButtons(){
@@ -11,6 +13,7 @@ function setButtons(){
   $("sendCode").disabled=busy||Date.now()<cooldownUntil;
   $("resend").disabled=busy||Date.now()<cooldownUntil;
   $("verifyCode").disabled=busy||attempts>=5;
+  $("signIn").disabled=busy||Date.now()<signInBlockedUntil;
 }
 function assert(ok){if(!ok)throw new Error("Operação inválida.");}
 function clearSensitive(){
@@ -20,17 +23,21 @@ function clearSensitive(){
   $("readerTokenId").textContent="";
   $("reveal").textContent="Mostrar";
   $("newToken").hidden=true;
+  $("inviteLink").value="";$("newInvite").hidden=true;
 }
 function clearAccount(){
   user=null; request=null; existing=null; email=""; attempts=0; cooldownUntil=0;
   clearSensitive();
   $("email").value=""; $("email").disabled=false; $("otp").value="";
-  $("otpForm").hidden=true; $("emailForm").hidden=false;
-  $("revokeId").value="";
+  $("loginEmail").value=""; $("password").value="";
+  showLogin("passwordForm");
+  $("revokeId").value=""; $("invite").value=""; $("admin").hidden=true;
+  $("invitesList").replaceChildren(); $("membersList").replaceChildren();
   $("consentEmail").textContent=""; $("readerEmail").textContent="";
   $("grantsList").replaceChildren();
   panel("login");
 }
+function showLogin(id){for(const f of ["passwordForm","emailForm","otpForm"]) $(f).hidden=f!==id;}
 async function run(fn,failure) {
   if(busy)return;
   busy=true;setButtons();notice("");
@@ -42,10 +49,22 @@ async function signedIn(){
   assert(!r.error && r.data?.user?.id && r.data.user.email);
   user=r.data.user;
   $("otp").value="";
+  await proceed();
+}
+const api=async(method,path,body)=>portalRequest(fetch,config,await accessToken(),method,path,body);
+async function proceed(){
+  const profile=await api("GET","/v1/profile");
+  if(profile.member!==true){
+    $("joinEmail").textContent=user.email; $("invite").value=invite||""; panel("join"); return;
+  }
+  invite=null;
+  if(desktop){$("pairEmail").textContent=user.email;panel("pair");return;}
   if(!requestId){
     $("readerEmail").textContent=user.email;
     $("readerOrigin").textContent=config.gatewayOrigin;
+    $("admin").hidden=profile.admin!==true; $("leaveBox").hidden=profile.admin===true;
     panel("reader");
+    if(profile.admin===true)await showAdmin();
     return;
   }
   const out=await auth.oauth.getAuthorizationDetails(requestId);
@@ -74,15 +93,98 @@ async function sendCode(address){
   const res=await auth.signInWithOtp({email:address,options:{shouldCreateUser:true}});
   // Use a generic response for privacy; provider still enforces delivery and rate limits.
   email=address; attempts=0; $("otp").value="";
-  $("emailForm").hidden=true; $("otpForm").hidden=false;
+  showLogin("otpForm");
   notice("Se o e-mail estiver apto, você receberá o código. Aguarde até 60 segundos para reenviar.");
   if(res.error) return; // do not display account existence or provider error details
 }
+async function enter(){
+  // Validation of account and consent is independent of the sign-in response.
+  try { await signedIn(); }
+  catch{
+    panel("loading");$("loadingText").textContent="Não foi possível confirmar o cliente ou a conta. Nenhuma autorização será concedida.";
+    await auth.signOut({scope:"local"}).catch(()=>{});
+  }
+}
+async function passwordSignIn(address,password){
+  assert(Date.now()>=signInBlockedUntil);
+  assert(address && address.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) && password && password.length<=256);
+  const result=await auth.signInWithPassword({email:address,password});
+  if(result.error || !result.data?.session){
+    // Local delay only complements the provider rate limits. Same text for every cause.
+    signInFailures++;
+    if(signInFailures>=5){signInFailures=0;signInBlockedUntil=Date.now()+60_000;}
+    notice("E-mail ou senha incorretos, ou muitas tentativas. Confira e tente novamente em instantes.",true);
+    return;
+  }
+  signInFailures=0;
+  await enter();
+}
+$("passwordForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(busy)return;
+  const password=$("password").value;$("password").value="";
+  run(()=>passwordSignIn($("loginEmail").value.trim(),password),"Não foi possível entrar. Aguarde um pouco e tente novamente.");
+});
+$("useCode").addEventListener("click",()=>{if(busy)return;$("password").value="";notice("");showLogin("emailForm");});
+$("usePassword").addEventListener("click",()=>{if(busy)return;notice("");showLogin("passwordForm");});
+$("google").addEventListener("click",()=>run(async()=>{
+  // The provider round trip leaves this page: keep only what this visit was for, for ten minutes.
+  sessionStorage.setItem(PENDING,JSON.stringify({authorizationId:requestId,desktop,invite,until:Date.now()+600_000}));
+  const r=await auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname,skipBrowserRedirect:true,queryParams:{prompt:"select_account"}}});
+  assert(!r.error && r.data?.url);
+  const target=new URL(r.data.url);
+  assert(target.origin===config.supabaseUrl && target.pathname==="/auth/v1/authorize");
+  location.assign(target.href);
+},"Não foi possível abrir o login do Google. Tente novamente."));
+$("joinForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  run(async()=>{
+    let code; try{code=inviteCode($("invite").value);}catch{notice("Esse convite não parece completo. Copie o link inteiro que você recebeu.",true);return;}
+    const r=await api("POST","/v1/join",{invite:code});
+    if(r.member!==true){notice(r.reason==="full"?"Esta nuvem atingiu o limite de pessoas. Fale com quem enviou o convite.":"Convite inválido, usado ou vencido. Peça um novo a quem enviou.",true);return;}
+    invite=null;$("invite").value="";await proceed();notice("Conta criada.");
+  },"Não foi possível criar a conta agora. Aguarde um minuto e tente novamente.");
+});
+$("pairConfirm").addEventListener("click",()=>run(async()=>{
+  assert(desktop && user);
+  const r=await api("POST","/v1/pair",{challenge:desktop.challenge});
+  const target=desktopRedirect(desktop,r.code); desktop=null;
+  await auth.signOut({scope:"local"}).catch(()=>{});
+  location.assign(target);
+},"Não foi possível conectar. Volte ao Mission Control e clique em Entrar de novo."));
+$("pairCancel").addEventListener("click",()=>run(async()=>{desktop=null;await signOut();notice("Conexão cancelada. Você pode fechar esta página.");},"Feche esta página para cancelar."));
+$("cancelJoin").addEventListener("click",()=>run(signOut,"Feche esta página para sair."));
+const day=v=>new Date(v).toLocaleDateString("pt-BR");
+function row(list,text,label,action){
+  const li=document.createElement("li"),span=document.createElement("span");span.textContent=text;li.append(span);
+  if(label){const b=document.createElement("button");b.className="secondary danger";b.textContent=label;let sure=false;
+    b.addEventListener("click",()=>{if(busy)return;if(!sure){sure=true;b.textContent="Confirmar";return;}run(action,"Não foi possível concluir. Tente novamente.");});li.append(b);}
+  list.append(li);
+}
+async function showAdmin(){
+  const v=await api("POST","/v1/admin",{action:"list"});
+  assert(Array.isArray(v.members) && Array.isArray(v.invites));
+  const invites=$("invitesList"),members=$("membersList");invites.replaceChildren();members.replaceChildren();
+  if(!v.invites.length)row(invites,"Nenhum convite ativo.");
+  for(const i of v.invites)row(invites,`Usado ${i.uses} de ${i.max_uses} · vale até ${day(i.expires_at)}`,"Cancelar convite",async()=>{await api("POST","/v1/admin",{action:"revoke_invite",id:i.id});await showAdmin();notice("Convite cancelado.");});
+  for(const m of v.members)row(members,m.email+(m.admin?" · responsável":""),m.admin?null:"Remover",async()=>{await api("POST","/v1/admin",{action:"remove_member",id:m.id});await showAdmin();notice("Acesso removido e dados da nuvem apagados.");});
+}
+$("createInvite").addEventListener("click",()=>run(async()=>{
+  const r=await api("POST","/v1/admin",{action:"invite",days:7,uses:10});
+  $("inviteLink").value=location.origin+location.pathname+"#convite="+inviteCode(r.invite);$("newInvite").hidden=false;
+  await showAdmin();notice("Link criado. Copie e envie.");
+},"Não foi possível criar o convite."));
+$("copyInvite").addEventListener("click",()=>run(async()=>{await navigator.clipboard.writeText($("inviteLink").value);notice("Link copiado.");},"Não foi possível copiar. Selecione o link manualmente."));
+$("leave").addEventListener("click",()=>{
+  if(busy)return;
+  if(!confirmLeave){confirmLeave=true;$("leave").textContent="Confirmar exclusão";return;}
+  run(async()=>{await api("DELETE","/v1/account");confirmLeave=false;$("leave").textContent="Excluir conta e dados da nuvem";await signOut();notice("Conta e dados da nuvem excluídos.");},"Não foi possível excluir agora.");
+});
 $("emailForm").addEventListener("submit",e=>{e.preventDefault();run(()=>sendCode($("email").value.trim()),"Não foi possível iniciar o acesso. Tente novamente mais tarde.");});
 $("resend").addEventListener("click",()=>run(()=>sendCode(email),"Ainda não é possível reenviar o código."));
 $("changeEmail").addEventListener("click",()=>{
   if(busy)return; email=""; attempts=0;$("otp").value="";$("email").value="";
-  $("emailForm").hidden=false;$("otpForm").hidden=true;notice("");setButtons();
+  showLogin("emailForm");notice("");setButtons();
 });
 $("otpForm").addEventListener("submit",e=>{
   e.preventDefault();
@@ -94,12 +196,7 @@ $("otpForm").addEventListener("submit",e=>{
       notice(attempts>=5?"Limite local de tentativas atingido. Solicite um novo código.":"Código inválido ou expirado. Verifique sua caixa de entrada.",true);
       return;
     }
-    // Validation of account and consent is independent of the OTP response.
-    try { await signedIn(); }
-    catch{
-      panel("loading");$("loadingText").textContent="Não foi possível confirmar o cliente ou a conta. Nenhuma autorização será concedida.";
-      await auth.signOut({scope:"local"}).catch(()=>{});
-    }
+    await enter();
   },"Não foi possível verificar o código.");
 });
 async function decide(approve){
@@ -122,7 +219,7 @@ async function signOut(){
   assert(auth && user);
   const r=await auth.signOut({scope:"local"});
   if(r.error)throw new Error("Não foi possível sair.");
-  requestId=null;clearAccount();notice("Sessão encerrada. Os tokens de leitura e autorizações anteriores não foram revogados.");
+  requestId=null;desktop=null;invite=null;clearAccount();notice("Sessão encerrada. Os tokens de leitura e autorizações anteriores não foram revogados.");
 }
 for(const id of ["cancelConsent","cancelExisting","signOut"]) $(id).addEventListener("click",()=>run(signOut,"Não foi possível encerrar a sessão. Feche esta página e retorne à plataforma."));
 async function accessToken(){
@@ -189,16 +286,39 @@ setInterval(()=>{
   $("resend").textContent=seconds?"Reenviar código ("+seconds+"s)":"Reenviar código";
   $("sendCode").textContent=seconds?"Aguarde ("+seconds+"s)":"Enviar código";
 },1000);
+function browserStorage(){
+  // The session stays in memory. Only the one-time PKCE verifier survives the provider round trip, in this tab.
+  const memory=new Map();
+  return {
+    getItem:k=>k===VERIFIER?sessionStorage.getItem(k):memory.get(k)??null,
+    setItem:(k,v)=>{if(k===VERIFIER)sessionStorage.setItem(k,v);else memory.set(k,v);},
+    removeItem:k=>{if(k===VERIFIER)sessionStorage.removeItem(k);else memory.delete(k);}
+  };
+}
 async function initialize(){
-  requestId=authorizationId(location.href);
-  // No request identifier in referrers/history after capture; use OTP on this page.
+  const visit=entry(location.href);
+  const pending=visit.code||visit.failed?restorePending(sessionStorage.getItem(PENDING)):null;
+  sessionStorage.removeItem(PENDING);
+  requestId=pending?pending.authorizationId:visit.authorizationId;
+  desktop=pending?pending.desktop:visit.desktop;
+  invite=pending?pending.invite:visit.invite;
+  // No request identifier or invite in referrers/history after capture.
   history.replaceState(null,"",location.pathname);
   config=validateConfig((await import("./config.mjs")).default);
   assert(location.protocol==="https:" && globalThis.supabase?.createClient);
   auth=globalThis.supabase.createClient(config.supabaseUrl,config.publishableKey,{
-    auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,flowType:"pkce"}
+    auth:{persistSession:true,storage:browserStorage(),storageKey:"mc-auth",autoRefreshToken:false,detectSessionInUrl:false,flowType:"pkce"}
   }).auth;
+  const google=config.loginProviders.includes("google");
+  $("googleLogin").hidden=!google; $("emailLogin").open=!google;
+  if(visit.code && pending){
+    const r=await auth.exchangeCodeForSession(visit.code);
+    sessionStorage.removeItem(VERIFIER);
+    if(!r.error && r.data?.session){await enter();return;}
+  }
+  sessionStorage.removeItem(VERIFIER);
   panel("login");
+  if(visit.code||visit.failed)notice("O login não foi concluído. Tente novamente.",true);
 }
 initialize().catch(()=>{
   panel("loading");$("loadingText").textContent="A página não está configurada ou não pode ser carregada com segurança. Informe o responsável pela implantação.";

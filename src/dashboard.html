@@ -76,18 +76,18 @@
     <p id="cloudMessage" role="status">Sincronização desativada.</p><small id="cloudCurrentOrigin" class="cloud-help">Nenhuma API cadastrada.</small>
   </section>
   <nav class="cloud-steps" aria-label="Etapas de integração">
-    <button type="button" id="cloudTabInfra" aria-controls="cloudInfra" aria-pressed="true">Infraestrutura</button>
-    <button type="button" id="cloudTabConnection" aria-controls="cloudConnection" aria-pressed="false">Conexão</button>
-    <button type="button" id="cloudTabPlatforms" aria-controls="cloudPlatforms" aria-pressed="false">Plataformas</button>
+    <button type="button" id="cloudTabInfra" aria-controls="cloudInfra" aria-pressed="true">Minha conta</button>
+    <button type="button" id="cloudTabConnection" aria-controls="cloudConnection" aria-pressed="false">Nuvem própria</button>
+    <button type="button" id="cloudTabPlatforms" aria-controls="cloudPlatforms" aria-pressed="false">Ligar o Claude</button>
   </nav>
   <section id="cloudInfra" class="cloud-pane" aria-labelledby="cloudInfraTitle">
-    <h3 id="cloudInfraTitle">Prepare seu ambiente</h3>
-    <p>Para acompanhar conversas em nuvem, use sua própria infraestrutura. O Mission Control não oferece uma conta ou servidor compartilhado.</p>
-    <div class="cloud-requirements"><article class="cloud-requirement"><strong>Banco e autenticação</strong><small>Supabase Cloud: aplique a migração, políticas RLS e OAuth.</small></article>
-    <article class="cloud-requirement"><strong>Hospedagem HTTPS</strong><small>Cloudflare Workers para a API e hospedagem do portal de consentimento.</small></article></div>
-    <a class="cloud-guide" href="https://github.com/joaovictortf2/Mission-Control/blob/cloud-sync-preview/docs/NUVEM-PROPRIA.md" target="_blank" rel="noopener noreferrer">Abrir manual de configuração</a>
-    <small class="cloud-help">Sem ambiente próprio, você pode continuar usando o Mission Control localmente.</small>
-    <div class="cloud-actions"><button type="button" id="cloudNext" class="q-approve">Já tenho minha API →</button></div>
+    <h3 id="cloudInfraTitle">Acompanhe conversas da nuvem</h3>
+    <p>Opcional. O Mission Control já funciona neste computador sem conta. Entre somente se quiser acompanhar também conversas do Claude na web ou no celular.</p>
+    <div id="cloudSignedOut"><button type="button" id="cloudLogin" class="q-approve">Entrar</button>
+    <p id="cloudLoginHelp" class="cloud-help" role="status" aria-live="polite">Vai abrir o seu navegador. Na primeira vez, use o convite que você recebeu para criar a conta.</p></div>
+    <div id="cloudSignedIn" hidden><p>Conta conectada neste computador. Agora falta ligar o Claude, uma única vez.</p><button type="button" id="cloudGoClaude" class="q-approve">Ligar o Claude →</button></div>
+    <small class="cloud-help">Ficam na nuvem apenas títulos, agentes, tarefas e resumos das conversas que você autorizar. Registros com mais de 30 dias são apagados conforme o uso. O responsável pela nuvem administra esses dados.</small>
+    <div class="cloud-actions"><button type="button" id="cloudNext">Usar minha própria nuvem</button><a class="cloud-guide" href="https://github.com/joaovictortf2/Mission-Control/blob/cloud-sync-preview/docs/NUVEM-PROPRIA.md" target="_blank" rel="noopener noreferrer">Como montar a própria nuvem</a></div>
   </section>
   <section id="cloudConnection" class="cloud-pane" aria-labelledby="cloudConnectionTitle" hidden>
     <h3 id="cloudConnectionTitle">Validar a API e a credencial</h3>
@@ -99,14 +99,14 @@
     <div class="cloud-actions"><div class="cloud-buttons"><button type="button" id="cloudTest">Testar conexão</button><button type="button" id="cloudSave" class="q-approve">Conectar</button></div></div>
   </section>
   <section id="cloudPlatforms" class="cloud-pane" aria-labelledby="cloudPlatformsTitle" hidden>
-    <h3 id="cloudPlatformsTitle">Conectar suas plataformas</h3>
-    <p>Configure o conector na plataforma de origem, usando o endpoint MCP da API cadastrada.</p>
-    <label for="cloudMcpEndpoint">URL MCP da API cadastrada</label><div class="cloud-endpoint"><input id="cloudMcpEndpoint" type="text" readonly placeholder="Conecte sua API primeiro"><button type="button" id="cloudCopyMcp" disabled>Copiar URL</button></div>
-    <article class="cloud-platform"><strong>ChatGPT</strong><small>Use o manifesto OAuth privado e o fluxo de instalação disponível na sua conta. Autorize a ferramenta sync_office em cada conversa que deseja acompanhar.</small></article>
-    <article class="cloud-platform"><strong>Claude</strong><small>Abra Conectores, adicione o MCP remoto HTTPS e conclua a autorização OAuth se o recurso estiver disponível na sua conta.</small></article>
-    <small class="cloud-help">Conectar a API não prova que um conector foi instalado. A sincronização depende de autorização na plataforma e de eventos reais enviados pelos agentes. Não acessa todo o histórico nem envia ordens aos agentes na nuvem.</small>
-    <div class="cloud-feedback" id="cloudPlatformMessage" role="status">Configure os conectores externamente conforme o manual.</div>
-    <div class="cloud-actions"><a class="cloud-guide" href="https://github.com/joaovictortf2/Mission-Control/blob/cloud-sync-preview/docs/NUVEM-PROPRIA.md" target="_blank" rel="noopener noreferrer">Instruções de integração</a></div>
+    <h3 id="cloudPlatformsTitle">Ligar o Claude à sua conta</h3>
+    <p>Faça uma única vez. Em contas de empresa, a organização pode precisar liberar conectores personalizados.</p>
+    <article class="cloud-platform"><strong>1. Abra os conectores do Claude</strong><small>Escolha Adicionar → conector personalizado. <a class="cloud-guide" href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer">Abrir conectores</a></small></article>
+    <article class="cloud-platform"><strong>2. Cole o endereço</strong><div class="cloud-endpoint"><input id="cloudMcpEndpoint" type="text" aria-label="Endereço do conector" readonly placeholder="Entre na sua conta primeiro"><button type="button" id="cloudCopyMcp" disabled>Copiar</button></div></article>
+    <article class="cloud-platform" id="cloudClientBox" hidden><strong>3. Escolha OAuth com cliente próprio e cole o Client ID</strong><small>Deixe o segredo do cliente vazio.</small><div class="cloud-endpoint"><input id="cloudClientId" type="text" aria-label="Client ID" readonly><button type="button" id="cloudCopyClient" disabled>Copiar</button></div></article>
+    <article class="cloud-platform"><strong>Por fim, clique em Conectar no Claude</strong><small>Entre com a mesma conta usada aqui e autorize. Em cada conversa que quiser acompanhar, ligue o conector e peça ao Claude para registrar o andamento.</small></article>
+    <small class="cloud-help">Os registros aparecem quando o Claude os envia. Esta ligação não lê seu histórico nem executa tarefas nas conversas da nuvem.</small>
+    <div class="cloud-feedback" id="cloudPlatformMessage" role="status">Copie cada item e cole no Claude.</div>
   </section>
   <footer class="cloud-actions"><button type="button" id="cloudDisconnect" disabled>Desconectar</button><div class="cloud-buttons"><button type="button" id="cloudRefresh">Atualizar status</button><button type="button" id="cloudPoll" disabled>Sincronizar agora</button></div></footer>
 </div></dialog><dialog id="linkDialog" class="task-dialog" aria-labelledby="linkTitle"><div class="cloud-shell">
@@ -616,7 +616,7 @@ async function linkChange(x,on){
 $('linkButton').onclick=()=>{if(!localToken||$('linkDialog').open)return;$('linkItems').replaceChildren();linkFeedback('Consultando este computador…');$('linkDialog').showModal();linkStatus();};
 $('linkClose').onclick=()=>{if(!linkBusy)$('linkDialog').close();};
 $('linkDialog').addEventListener('cancel',event=>{if(linkBusy)event.preventDefault()});
-let cloudBusy=false,cloudState=null,cloudTab='Infra',cloudStatusTimer=null,cloudVersion=0;
+let cloudBusy=false,cloudState=null,cloudTab='Infra',cloudStatusTimer=null,cloudVersion=0,cloudWaiting=false;
 const cloudTabs=['Infra','Connection','Platforms'];
 function cloudSelect(tab){
  if(!cloudTabs.includes(tab))return;
@@ -626,21 +626,28 @@ function cloudSelect(tab){
 function cloudFeedback(message,result=''){const node=$('cloudFeedback');node.textContent=message;node.dataset.result=result;}
 function cloudControls(){
  const enabled=!!cloudState?.enabled;
- for(const id of ['cloudSave','cloudTest','cloudRefresh','cloudOrigin','cloudToken'])$(id).disabled=cloudBusy;
+ for(const id of ['cloudSave','cloudTest','cloudRefresh','cloudOrigin','cloudToken','cloudLogin'])$(id).disabled=cloudBusy;
  $('cloudClose').disabled=cloudBusy;
  $('cloudPoll').disabled=cloudBusy||!enabled;
  $('cloudDisconnect').disabled=cloudBusy||!enabled;
  $('cloudCopyMcp').disabled=cloudBusy||!enabled;
+ $('cloudCopyClient').disabled=cloudBusy||!cloudState?.claude_client_id;
 }
 function cloudRender(v,fill=false){
  if(!v||typeof v.enabled!=='boolean'||typeof v.message!=='string')throw Error('Resposta inválida');
+ const justSignedIn=cloudWaiting&&v.enabled;if(justSignedIn||(cloudWaiting&&v.login_pending===false))cloudWaiting=false;
  cloudState=v;
  const state=!v.enabled?'disconnected':v.sync_state==='error'?'error':v.sync_state==='ok'?'ok':'pending';
- const captions={disconnected:'Não configurada',pending:'Aguardando sincronização',ok:'Sincronização confirmada',error:'Falha de sincronização'};
+ const captions={disconnected:'Desconectada',pending:'Aguardando sincronização',ok:'Sincronização confirmada',error:'Falha de sincronização'};
  $('cloudBadge').textContent=captions[state];$('cloudBadge').dataset.state=state;
  $('cloudMessage').textContent=v.message+(v.last_success?' Último contato: '+fmt(v.last_success):'');
- $('cloudCurrentOrigin').textContent=v.enabled?'API cadastrada: '+v.origin:'Nenhuma API cadastrada.';
+ $('cloudCurrentOrigin').textContent=v.enabled?'Nuvem: '+v.origin:'Opcional. Tudo continua funcionando neste computador.';
  $('cloudMcpEndpoint').value=v.enabled?v.origin+'/mcp':'';
+ $('cloudClientId').value=v.claude_client_id||'';$('cloudClientBox').hidden=!v.claude_client_id;
+ $('cloudSignedOut').hidden=v.enabled;$('cloudSignedIn').hidden=!v.enabled;
+ $('cloudLoginHelp').textContent=cloudWaiting?'Conclua o login no navegador. Esta janela se atualiza sozinha.':'Vai abrir o seu navegador. Na primeira vez, use o convite que você recebeu para criar a conta.';
+ $('cloudLogin').textContent=cloudWaiting?'Abrir o login novamente':'Entrar';
+ if(justSignedIn)cloudSelect('Platforms');
  if(fill)$('cloudOrigin').value=v.origin||'';
  cloudControls();
 }
@@ -651,6 +658,7 @@ async function cloudAction(name,args={}){
   if(name==='cloud_test')cloudFeedback('Verificando a conexão HTTPS…');
   else if(name==='cloud_configure')cloudFeedback('Validando e salvando a conexão…');
   const res=await request('tools/call',{name,arguments:args}),v=res.structuredContent;
+  if(name==='cloud_login')cloudWaiting=v?.login_pending===true;
   if(name==='cloud_test'){
    if(!v||typeof v.ok!=='boolean'||typeof v.message!=='string')throw Error('Resposta inválida');
    cloudFeedback(v.message,v.ok?'ok':'error');
@@ -663,6 +671,7 @@ async function cloudAction(name,args={}){
  }catch{
   const message='Não foi possível concluir a operação. Verifique a origem, o HTTPS e a credencial.';
   if(name==='cloud_test'||name==='cloud_configure')cloudFeedback(message,'error');
+  else if(name==='cloud_login')$('cloudLoginHelp').textContent='Não foi possível abrir o navegador. Tente novamente.';
   else $('cloudMessage').textContent=message;
  }finally{cloudBusy=false;cloudControls();}
 }
@@ -675,14 +684,16 @@ async function cloudPassiveStatus(){
  }catch{/* Keep previous factual state if the local status request fails. */}
 }
 for(const tab of cloudTabs)$('cloudTab'+tab).onclick=()=>cloudSelect(tab);
+$('cloudLogin').onclick=()=>cloudAction('cloud_login');
+$('cloudGoClaude').onclick=()=>cloudSelect('Platforms');
 $('cloudNext').onclick=()=>{cloudSelect('Connection');$('cloudOrigin').focus()};
 $('cloudButton').onclick=()=>{
  if(!localToken||$('cloudDialog').open)return;
  cloudState=null;cloudSelect('Infra');cloudFeedback('Informe a URL e a credencial para testar.');
- $('cloudBadge').textContent='Consultando…';$('cloudBadge').dataset.state='disconnected';$('cloudMessage').textContent='Consultando configuração local.';$('cloudCurrentOrigin').textContent='';$('cloudMcpEndpoint').value='';
+ $('cloudBadge').textContent='Consultando…';$('cloudBadge').dataset.state='disconnected';$('cloudMessage').textContent='Consultando configuração local.';$('cloudCurrentOrigin').textContent='';$('cloudMcpEndpoint').value='';$('cloudClientId').value='';$('cloudClientBox').hidden=true;$('cloudSignedOut').hidden=true;$('cloudSignedIn').hidden=true;
  $('cloudToken').value='';$('cloudDialog').showModal();
  cloudAction('cloud_status');
- if(cloudStatusTimer===null)cloudStatusTimer=setInterval(cloudPassiveStatus,5000);
+ if(cloudStatusTimer===null)cloudStatusTimer=setInterval(cloudPassiveStatus,3000);
 };
 function cloudDialogCleanup(){
  cloudVersion++;$('cloudToken').value='';
@@ -699,12 +710,13 @@ function cloudInputs(){return {origin:$('cloudOrigin').value.trim(),reader_token
 $('cloudTest').onclick=()=>cloudAction('cloud_test',cloudInputs());
 $('cloudSave').onclick=()=>{if(cloudBusy)return;const args=cloudInputs();$('cloudToken').value='';cloudAction('cloud_configure',args)};
 for(const id of ['cloudOrigin','cloudToken'])$(id).onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing&&!cloudBusy){event.preventDefault();$('cloudSave').click();}};
-$('cloudCopyMcp').onclick=async()=>{
- if(!cloudState?.enabled)return;
- const url=$('cloudMcpEndpoint').value;
- try{await navigator.clipboard.writeText(url);$('cloudPlatformMessage').textContent='URL MCP copiada.'}
- catch{$('cloudMcpEndpoint').focus();$('cloudMcpEndpoint').select();$('cloudPlatformMessage').textContent='Copie a URL selecionada.'}
-};
+async function cloudCopy(id,done){
+ if(!cloudState?.enabled||!$(id).value)return;
+ try{await navigator.clipboard.writeText($(id).value);$('cloudPlatformMessage').textContent=done}
+ catch{$(id).focus();$(id).select();$('cloudPlatformMessage').textContent='Copie o texto selecionado.'}
+}
+$('cloudCopyMcp').onclick=()=>cloudCopy('cloudMcpEndpoint','Endereço copiado.');
+$('cloudCopyClient').onclick=()=>cloudCopy('cloudClientId','Client ID copiado.');
 $('updateButton').onclick=()=>{if(!$('updateDialog').open)$('updateDialog').showModal();if(!updateInfo)checkUpdates();};
 $('updateClose').onclick=()=>{if(!updateInstalling)$('updateDialog').close()};$('updateDialog').addEventListener('cancel',event=>{if(updateInstalling)event.preventDefault()});
 $('updateCheck').onclick=()=>checkUpdates();$('updateInstall').onclick=()=>beginUpdate();$('updateDownload').onclick=()=>{const url=updateInfo?.url||'';if(url.startsWith('https://github.com/joaovictortf2/Mission-Control/releases/'))window.open(url,'_blank','noopener');};

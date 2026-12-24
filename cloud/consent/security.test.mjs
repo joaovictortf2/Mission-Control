@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {authorizationId,callback,checkedRedirect,consentDetails,existingConsent,readerRequest,validateConfig,validateReaderResponse} from "./security.mjs";
+import {authorizationId,callback,checkedRedirect,consentDetails,desktopRedirect,desktopRequest,entry,existingConsent,inviteCode,portalRequest,readerRequest,restorePending,validateConfig,validateReaderResponse} from "./security.mjs";
 const id="11111111-1111-4111-8111-111111111111";
 const other="22222222-2222-4222-8222-222222222222";
 const user="33333333-3333-4333-8333-333333333333";
@@ -91,4 +91,26 @@ test("reader calls only known HTTPS route; no cookies or redirected credential",
  await assert.rejects(readerRequest(fetcher,config,token,"revoke","invalid"));
  await assert.rejects(readerRequest(async()=>Response.json({error:"403"},{status:403}),config,token,"issue"));
  await assert.rejects(readerRequest(async()=>new Response("not json"),config,token,"issue"));
+});
+test("entry has one purpose; desktop and invite inputs are exact",()=>{
+ const state="s".repeat(43),challenge="a".repeat(64),base="https://x.test/oauth/consent/",q=`?desktop=50123&state=${state}&challenge=${challenge}`;
+ assert.deepEqual(entry(base+q).desktop,{port:50123,state,challenge});
+ assert.equal(entry(base+"#convite="+"i".repeat(32)).invite,"i".repeat(32));
+ assert.equal(inviteCode(" "+base+"#convite="+"i".repeat(32)+" "),"i".repeat(32));
+ for(const bad of [q+"&authorization_id="+requestId,q.replace("50123","80"),q.replace("50123","evil.test"),q.replace("50123","99999"),q+"&state="+state,"?desktop=50123","#convite=x","?code=%3Cb%3E"])assert.throws(()=>entry(base+bad),bad);
+ assert.equal(desktopRedirect({port:50123,state,challenge},"C".repeat(43)),"http://127.0.0.1:50123/nuvem/retorno?code="+"C".repeat(43)+"&state="+state);
+ assert.throws(()=>desktopRedirect({port:50123,state,challenge},"x&y"));assert.throws(()=>desktopRequest({port:"50123",state,challenge}));
+});
+test("pending visit expires and is revalidated",()=>{
+ const v={authorizationId:requestId,desktop:null,invite:null,until:1000+600000};
+ assert.equal(restorePending(JSON.stringify(v),1000).authorizationId,requestId);
+ assert.equal(restorePending(JSON.stringify(v),700000),null);assert.equal(restorePending(JSON.stringify({...v,until:9e15}),1000),null);assert.equal(restorePending(null),null);
+ assert.throws(()=>restorePending(JSON.stringify({...v,desktop:{port:1,state:"x",challenge:"y"}}),1000));
+});
+test("portal requests keep the token in the header and expose only the status",async()=>{
+ let seen;const token="t".repeat(40),f=(status,body)=>async(url,init)=>{seen={url,init};return new Response(body,{status});};
+ assert.deepEqual(await portalRequest(f(200,'{"member":true}'),config,token,"POST","/v1/join",{invite:"i"}),{member:true});
+ assert.equal(seen.url,config.gatewayOrigin+"/v1/join");assert.equal(seen.init.headers.Authorization,"Bearer "+token);assert.equal(seen.init.redirect,"error");
+ await assert.rejects(portalRequest(f(403,'secret detail'),config,token,"GET","/v1/profile"),e=>e.status===403&&!e.message.includes("secret"));
+ assert.deepEqual(validateConfig({...configData(),loginProviders:["google"]}).loginProviders,["google"]);assert.throws(()=>validateConfig({...configData(),loginProviders:["evil"]}));
 });
