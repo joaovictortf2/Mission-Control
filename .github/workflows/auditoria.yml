@@ -1,81 +1,37 @@
-name: Auditoria de seguranca
+name: Pacote para teste local
+# Branch temporaria. Testa o MSI e o guarda em um rascunho visivel so ao dono.
 on:
   push:
     branches: [auditoria-seguranca]
 permissions:
-  contents: read
+  contents: write
 jobs:
-  auditoria:
+  pacote:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-        with: {fetch-depth: 0}
+        with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.13'}
-      - name: Gerar pacote
+      - name: Ferramentas
         run: |
-          python -m pip install -q -r installers/msi/requirements-build.txt
+          python -m pip install -q -r installers/msi/requirements-build.txt pillow
+          npm install --global @openai/codex@0.180.0
           dotnet tool install --global wix --version 5.0.2
           wix extension add --global WixToolset.UI.wixext/5.0.2
-          python installers/msi/build_msi.py 2.0.0
-      - name: Conteudo do pacote
-        run: python .github/audit/conteudo.py .
-      - name: Programas sem assinatura no pacote
-        if: always()
+      - run: python installers/msi/build_msi.py 2.0.0 2.0.1
+      - name: Ciclo completo
+        env: {MC_MAQUINA_DESCARTAVEL: '1', PYTHONUTF8: '1'}
+        run: python installers/msi/check_msi.py 2.0.0 2.0.1
+      - name: Defender
         run: |
-          Get-ChildItem dist/msi/stage -Recurse -Include *.exe,*.dll,*.pyd | Get-AuthenticodeSignature | Group-Object Status, {$_.SignerCertificate.Subject -replace ',.*'} | ForEach-Object { "$($_.Count) $($_.Name) :: $(if ($_.Name -notmatch '^Valid') { ($_.Group.Path | Split-Path -Leaf) -join ' ' })" }
-      - name: Defender em tempo real e com nuvem
-        if: always()
-        run: |
-          Set-MpPreference -DisableRealtimeMonitoring $false -MAPSReporting Advanced -SubmitSamplesConsent SendSafeSamples -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -DisableBlockAtFirstSeen $false
-          Remove-MpPreference -ExclusionPath (Get-MpPreference).ExclusionPath -ErrorAction SilentlyContinue
           $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
           & $mp -SignatureUpdate | Select-Object -Last 1
-          & $mp -ValidateMapsConnection
-          Start-Sleep 20
-          Get-MpComputerStatus | Format-List RealTimeProtectionEnabled, IoavProtectionEnabled, BehaviorMonitorEnabled, OnAccessProtectionEnabled, AntivirusSignatureVersion
-          "exclusoes: $((Get-MpPreference).ExclusionPath)"
-          $d = 'C:\conferencia'; New-Item -ItemType Directory $d | Out-Null
-          $b = 'https://raw.githubusercontent.com/joaovictortf2/Mission-Control'
-          $c = '2bc7f8a952c68064af9e55d2ce2df68be4bb7fd5'
-          $files = [ordered]@{
-            'previa.zip' = "$b/$c/installers/previews/Mission-Control-Preview-2.0.0.zip"
-            'previa.bat' = "$b/$c/installers/previews/Instalar-Mission-Control-Preview-2.0.0.bat"
-            'estavel.bat' = "$b/main/installers/Instalar-Mission-Control-v1.10.2.bat"
-          }
-          foreach ($n in $files.Keys) { try { Invoke-WebRequest $files[$n] -OutFile "$d\$n" } catch { "download $n bloqueado: $_" } }
-          Copy-Item dist/msi/MissionControl-2.0.0-teste.msi "$d\novo.msi"
-          # Teste de controle: arquivo inofensivo que todo antivirus deve acusar.
-          try { [IO.File]::WriteAllText("$d\controle.txt", ('X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR' + '-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*')) } catch { "controle: $_" }
-          foreach ($f in 'previa.zip','previa.bat','estavel.bat','novo.msi') { if (Test-Path "$d\$f") { Set-Content "$d\$f" -Stream Zone.Identifier "[ZoneTransfer]`nZoneId=3" } }
-          Start-Sleep 60
-          foreach ($f in 'controle.txt','previa.zip','previa.bat','estavel.bat','novo.msi') {
-            if (-not (Test-Path "$d\$f")) { "RESULTADO $f :: removido pela protecao"; continue }
-            $o = & $mp -Scan -ScanType 3 -File "$d\$f" -DisableRemediation 2>&1 | Out-String
-            "RESULTADO $f :: retorno $LASTEXITCODE :: $(($o -split "`n" | Where-Object { $_ -match 'Threat  |found' }) -join ' | ')"
-          }
-          Get-MpThreatDetection | ForEach-Object { "DETECCAO $($_.ThreatID) $((Get-MpThreat -ThreatID $_.ThreatID).ThreatName) $($_.Resources)" }
-          $global:LASTEXITCODE = 0
-      - uses: actions/upload-artifact@v4
-        with: {name: conferencia, path: "dist/msi/stage", retention-days: 1}
-  clamav:
-    needs: auditoria
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: {fetch-depth: 0}
-      - uses: actions/download-artifact@v4
-        with: {name: conferencia, path: /tmp/c/novo}
-      - run: |
-          c=2bc7f8a952c68064af9e55d2ce2df68be4bb7fd5
-          git show $c:installers/previews/Mission-Control-Preview-2.0.0.zip > /tmp/c/previa.zip
-          git show $c:installers/previews/Instalar-Mission-Control-Preview-2.0.0.bat > /tmp/c/previa.bat
-          cp installers/Instalar-Mission-Control-v1.10.2.bat /tmp/c/estavel.bat
-          mkdir /tmp/c/previa && cd /tmp/c/previa && sed '1,/^:MC_PAYLOAD/d' ../previa.bat | tr -d '\r' | base64 -d > p.zip && unzip -q p.zip && ls
-          sudo apt-get update -qq && sudo apt-get install -y -qq clamav >/dev/null
-          sudo systemctl stop clamav-freshclam || true
-          sudo freshclam | tail -3
-          printf '%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR''-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > /tmp/controle.txt
-          clamscan /tmp/controle.txt | head -1 || true
-          clamscan -r -i /tmp/c
+          & $mp -Scan -ScanType 3 -DisableRemediation -File (Resolve-Path dist/msi/MissionControl-2.0.0-teste.msi)
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Rascunho privado
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          (Get-FileHash dist/msi/MissionControl-2.0.0-teste.msi).Hash
+          gh release create teste-local-2.0.0 dist/msi/MissionControl-2.0.0-teste.msi --repo $env:GITHUB_REPOSITORY --draft --prerelease --title 'Teste local 2.0.0 (nao publicar)' --notes 'Rascunho para teste do dono. Pode ser apagado.'
