@@ -5,6 +5,8 @@ const MAX_BODY = 256 * 1024;
 const MAX_RESPONSE = 1024 * 1024;
 const TOKEN = /^mc1\.[a-f0-9]{24}\.[A-Za-z0-9_-]{43}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Routes used by the consent portal with a first-party session. Only the portal origin may call them.
+const PORTAL = {'/v1/reader':['POST','DELETE'],'/v1/profile':['GET'],'/v1/join':['POST'],'/v1/pair':['POST'],'/v1/admin':['POST'],'/v1/account':['DELETE']};
 const PROTOCOLS = ['2025-03-26', '2025-06-18', '2025-11-25'];
 const encoder = new TextEncoder();
 class Rejected extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -134,9 +136,10 @@ export async function handle(req,env) {
     cfg=config(env);const url=new URL(req.url);path=url.pathname;
     if(url.origin!==cfg.origin)reject(421,'Invalid host');
     const origin=req.headers.get('Origin');
-    if(path==='/v1/reader'&&origin===cfg.consent)cors={'Access-Control-Allow-Origin':origin,'Vary':'Origin'};
-    if(origin && (path==='/v1/reader'? origin!==cfg.consent : path==='/mcp'? !cfg.origins.includes(origin):true))reject(403,'Origin not allowed');
-    if(req.method==='OPTIONS'&&path==='/v1/reader'&&origin===cfg.consent)return json(204,undefined,{...cors,'Access-Control-Allow-Methods':'POST, DELETE','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Max-Age':'600'});
+    const portal=own(PORTAL,path)?PORTAL[path]:null;
+    if(portal&&origin===cfg.consent)cors={'Access-Control-Allow-Origin':origin,'Vary':'Origin'};
+    if(origin && (portal? origin!==cfg.consent : path==='/mcp'? !cfg.origins.includes(origin):true))reject(403,'Origin not allowed');
+    if(req.method==='OPTIONS'&&portal&&origin===cfg.consent)return json(204,undefined,{...cors,'Access-Control-Allow-Methods':portal.join(', '),'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Max-Age':'600'});
     await limit(env.IP_LIMIT,req.headers.get('CF-Connecting-IP')||'unknown');
     if(req.method==='GET'&&['/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp'].includes(path))return json(200,{resource:cfg.resource,authorization_servers:[cfg.issuer],bearer_methods_supported:['header'],scopes_supported:['openid']});
     if(path==='/mcp')return await mcp(req,env,cfg,await user(req,env,cfg,true));
@@ -146,11 +149,30 @@ export async function handle(req,env) {
       if([...url.searchParams.keys()].some(k=>!['after','limit'].includes(k))||url.searchParams.getAll('after').length>1||url.searchParams.getAll('limit').length>1||!/^\d{1,16}$/.test(a)||!/^\d{1,3}$/.test(l)||!Number.isSafeInteger(Number(a))||Number(l)<1||Number(l)>100)reject(400,'Invalid cursor');
       return json(200,await rpc(env,cfg,'mc_read',{p_token:token,p_after:Number(a),p_limit:Number(l)}));
     }
-    if(path==='/v1/reader'&&['POST','DELETE'].includes(req.method)){
-      const identity=await user(req,env,cfg,false);
-      if(req.method==='POST')return json(201,await rpc(env,cfg,'mc_issue_reader',{},identity.token),cors);
-      const value=await body(req);keys(value,['token_id']);if(typeof value.token_id!=='string'||!/^[a-f0-9]{24}$/.test(value.token_id))reject(400,'Invalid token ID');
-      const revoked=await rpc(env,cfg,'mc_revoke_reader',{p_token_id:value.token_id},identity.token);return json(200,{revoked:revoked===true},cors);
+    // Desktop routes: possession of a one-time code plus verifier, or of the reader credential itself.
+    if(path==='/v1/pair/exchange'&&req.method==='POST'){
+      const v=await body(req);keys(v,['code','verifier']);if(![v.code,v.verifier].every(x=>typeof x==='string'&&/^[A-Za-z0-9_-]{43}$/.test(x)))reject(400,'Invalid pairing');
+      const issued=await rpc(env,cfg,'mc_pair_exchange',{p_code:v.code,p_verifier:v.verifier});
+      return json(201,{...issued,claude_client_id:Object.keys(cfg.clients).find(k=>cfg.clients[k]==='claude')||''});
+    }
+    if(path==='/v1/session'&&req.method==='DELETE'){
+      const token=bearer(req);if(!TOKEN.test(token))reject(401,'Invalid reader credential');await limit(env.CREDENTIAL_LIMIT,await hash(token));
+      return json(200,{revoked:await rpc(env,cfg,'mc_reader_logout',{p_token:token})===true});
+    }
+    if(portal&&portal.includes(req.method)){
+      const {token}=await user(req,env,cfg,false);
+      if(path==='/v1/profile')return json(200,await rpc(env,cfg,'mc_profile',{},token),cors);
+      if(path==='/v1/account'){const removed=await rpc(env,cfg,'mc_leave',{},token);return json(200,{removed:removed===true},cors);}
+      if(path==='/v1/reader'&&req.method==='POST')return json(201,await rpc(env,cfg,'mc_issue_reader',{},token),cors);
+      const v=await body(req);
+      if(path==='/v1/reader'){keys(v,['token_id']);if(typeof v.token_id!=='string'||!/^[a-f0-9]{24}$/.test(v.token_id))reject(400,'Invalid token ID');
+        const revoked=await rpc(env,cfg,'mc_revoke_reader',{p_token_id:v.token_id},token);return json(200,{revoked:revoked===true},cors);}
+      if(path==='/v1/join'){keys(v,['invite']);if(typeof v.invite!=='string'||!/^[A-Za-z0-9_-]{32}$/.test(v.invite))reject(400,'Invalid invite');
+        return json(200,await rpc(env,cfg,'mc_join',{p_invite:v.invite},token),cors);}
+      if(path==='/v1/pair'){keys(v,['challenge']);if(typeof v.challenge!=='string'||!/^[a-f0-9]{64}$/.test(v.challenge))reject(400,'Invalid challenge');
+        return json(201,await rpc(env,cfg,'mc_pair',{p_challenge:v.challenge},token),cors);}
+      keys(v,['action'],['id','days','uses']);state(v.action,['list','invite','revoke_invite','remove_member']);const {action,...args}=v;
+      return json(200,await rpc(env,cfg,'mc_admin',{p_action:action,p_args:args},token),cors);
     }
     reject(404,'Not found');
   }catch(e){const status=e instanceof Rejected?e.status:503;const message=e instanceof Rejected?e.message:'Service unavailable';const headers={...cors};if(status===401&&cfg&&path==='/mcp')headers['WWW-Authenticate']='Bearer resource_metadata="'+cfg.metadata+'"';if(status===429)headers['Retry-After']='60';return json(status,{error:message},headers);}

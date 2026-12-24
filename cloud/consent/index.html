@@ -16,7 +16,13 @@
   <section class="panel" id="loading"><p id="loadingText">Preparando conexão segura...</p></section>
   <section class="panel" id="login" hidden>
     <h1>Entre no Mission Control</h1>
-    <p>Use o e-mail e a senha que você criou no Supabase do Mission Control. Nunca digite aqui a senha do Claude, ChatGPT ou Codex.</p>
+    <p id="loginHint">Entre para ligar o Mission Control à nuvem. Na primeira vez, sua conta é criada com o convite que você recebeu.</p>
+    <div id="googleLogin" hidden>
+      <button type="button" id="google">Entrar com Google</button>
+      <p class="small">Recebemos apenas seu nome, e-mail e identificação da conta. Nunca vemos a senha do Google.</p>
+    </div>
+    <details id="emailLogin"><summary>Entrar com e-mail e senha</summary>
+    <p>Somente para contas já criadas pelo responsável. Nunca digite aqui a senha do Claude, ChatGPT ou Codex.</p>
     <form id="passwordForm">
       <label for="loginEmail">E-mail</label>
       <input id="loginEmail" type="email" inputmode="email" autocomplete="username" maxlength="254" required>
@@ -38,6 +44,26 @@
       <button type="submit" id="verifyCode">Confirmar e entrar</button>
       <div class="actions"><button type="button" class="secondary" id="resend">Reenviar código</button><button type="button" class="secondary" id="changeEmail">Trocar e-mail</button></div>
     </form>
+    </details>
+  </section>
+  <section class="panel" id="join" hidden>
+    <h1>Crie sua conta</h1>
+    <p>Você entrou como <strong id="joinEmail"></strong>. Falta só o convite.</p>
+    <form id="joinForm">
+      <label for="invite">Convite</label>
+      <input id="invite" autocomplete="off" spellcheck="false" maxlength="400" placeholder="Cole o link ou o código do convite" required>
+      <div class="scope-box"><h2>O que fica guardado na nuvem</h2>
+      <ul><li>Títulos das conversas que você autorizar, nomes de agentes, tarefas e resumos do andamento.</li><li>Suas mensagens e arquivos não são enviados.</li><li>Outros usuários não veem seus registros. O responsável por esta nuvem administra o banco de dados e consegue acessá-los.</li><li>Registros com mais de 30 dias são apagados da nuvem conforme você usa o Mission Control; só o mais recente permanece. Você pode excluir tudo quando quiser.</li></ul></div>
+      <button type="submit" id="joinButton">Aceitar e criar conta</button>
+    </form>
+    <button id="cancelJoin" class="secondary standalone">Sair</button>
+  </section>
+  <section class="panel" id="pair" hidden>
+    <span class="eyebrow">CONEXÃO DO APLICATIVO</span>
+    <h1>Conectar este computador?</h1>
+    <p>Conta: <strong id="pairEmail"></strong></p>
+    <p>O Mission Control deste computador passará a mostrar os registros da sua conta. Continue somente se foi você quem clicou em <strong>Entrar</strong> no aplicativo agora.</p>
+    <div class="actions"><button id="pairConfirm">Conectar este computador</button><button id="pairCancel" class="secondary">Cancelar</button></div>
   </section>
   <section class="panel" id="consent" hidden>
     <span class="eyebrow">AUTORIZAÇÃO DE CONEXÃO</span>
@@ -59,8 +85,19 @@
     <div class="actions"><button id="continueExisting">Continuar</button><button id="cancelExisting" class="secondary">Cancelar e sair</button></div>
   </section>
   <section class="panel" id="reader" hidden>
-    <h1>Conectar o aplicativo Windows</h1>
+    <h1>Sua conta</h1>
     <p>Conta: <strong id="readerEmail"></strong></p>
+    <p>Para ligar um computador, abra o Mission Control nele e clique em <strong>Configurações → Entrar</strong>. Não é preciso copiar nada desta página.</p>
+    <div id="admin" hidden>
+      <h2>Convidar pessoas</h2>
+      <p>Um link serve para até 10 pessoas e vale por 7 dias. Envie-o somente a quem deve usar a sua nuvem.</p>
+      <button id="createInvite">Criar link de convite</button>
+      <div id="newInvite" class="scope-box" hidden><label for="inviteLink">Link (exibido somente agora)</label><input id="inviteLink" readonly autocomplete="off"><div class="actions"><button type="button" class="secondary" id="copyInvite">Copiar link</button></div></div>
+      <h2>Convites ativos</h2><ul id="invitesList" class="rows"></ul>
+      <h2>Pessoas com acesso</h2><ul id="membersList" class="rows"></ul>
+      <hr>
+    </div>
+    <details><summary>Conexão manual por credencial</summary>
     <h2>Credencial de leitura</h2>
     <p>Crie um token dedicado a este computador. Ele só permite a leitura de registros sincronizados da sua conta. No Mission Control, abra <strong>Conexões</strong> e informe a origem da nuvem e o token. A credencial nunca será exibida novamente; guarde-a somente no aplicativo ou em um gerenciador seguro.</p>
     <label>Origem da nuvem <output id="readerOrigin"></output></label>
@@ -84,6 +121,8 @@
     <p id="grantsHint">Consulte ou revogue o acesso concedido a um cliente. Tokens OAuth já emitidos podem continuar válidos até expirar.</p>
     <button class="secondary" id="listGrants">Consultar autorizações</button>
     <ul id="grantsList"></ul>
+    </details>
+    <div id="leaveBox"><hr><h2>Excluir minha conta da nuvem</h2><p>Apaga os registros da nuvem e desliga seus computadores. O que já está no seu computador continua lá.</p><button class="secondary danger" id="leave">Excluir conta e dados da nuvem</button></div>
     <button class="secondary standalone" id="signOut">Sair desta conta</button>
   </section>
   <p id="message" role="status" aria-live="polite"></p>

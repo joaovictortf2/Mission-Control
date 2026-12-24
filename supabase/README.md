@@ -30,6 +30,10 @@ Esta migração é experimental e ainda não foi aplicada a uma instância hospe
 3. Ative OAuth 2.1, cadastre clientes estritamente permitidos e configure consentimento/auth hook. Siga a documentação oficial: [OAuth para MCP](https://supabase.com/docs/guides/auth/oauth-server/mcp-authentication), [RLS e OAuth](https://supabase.com/docs/guides/auth/oauth-server/token-security), [Custom Access Token Hook](https://supabase.com/docs/guides/auth/auth-hooks/custom-access-token-hook). Configuração depende do painel/conta e ainda não foi realizada.
 4. Execute `tests/mission_control_security.sql` somente no banco descartável de teste e confirme que termina com rollback, sem erro. O teste usa duas identidades sintéticas e simula as claims do PostgREST. Ainda exige teste com JWT real assinado, revogação, CORS/HTTPS, endpoints MCP e clientes Free/Plus; não serve como auditoria externa.
 
+## Contas, convites e conexão do computador
+
+A segunda migração acrescenta `members`, `invites` e `pair_codes`, também com RLS e sem grants diretos. Escrita, leitura e emissão de credenciais passam a exigir uma conta ativa. `mc_join`, `mc_pair`, `mc_profile`, `mc_leave` e `mc_admin` exigem sessão first-party; `mc_pair_exchange` e `mc_reader_logout` usam `anon`, a chave do gateway e a posse do código ou da credencial. `mc_read` inclui `starts_after` somente quando registros antigos foram apagados. Teste com `supabase/tests/accounts_and_pairing.sql` em banco descartável. Esta seção substitui os limites antigos de 10 mil eventos e 100 MiB.
+
 ## Contrato JSON-RPC do PostgREST
 
 Chamadas `POST /rest/v1/rpc/<função>` com `Content-Type: application/json`, `apikey` publicável e `Authorization: Bearer <JWT de usuário>` para as três RPCs autenticadas. `mc_read` usa papel `anon`: nenhuma credencial Auth de usuário/serviço é necessária. Todas exigem gateway secret, que somente o gateway conhece.

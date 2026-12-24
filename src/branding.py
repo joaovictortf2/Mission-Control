@@ -13,6 +13,9 @@ ICO = ROOT / 'mission-control.ico'
 PREVIEW = False  # The isolated preview packager changes this constant in its copy.
 MSI_MANAGED = bool(getattr(sys, 'frozen', False)) and sys.platform == 'win32' and not PREVIEW
 
+# Optional cloud used by the "Entrar" button. Public address only; operators may use their own.
+CLOUD_ORIGIN = 'https://mission-control.joaovictortf2-eb4.workers.dev'
+
 
 def app_version(root=ROOT, *, managed=MSI_MANAGED):
     """build_msi.py records the version of each package; the BAT line keeps its own."""

@@ -18,6 +18,7 @@ const request=async(_method,{name,arguments:args})=>{
  if(name==='cloud_test')return {structuredContent:{ok:preflightOK,message:preflightOK?'Validado sem salvar':'Credencial recusada'}};
  if(name==='cloud_configure')state={enabled:true,origin:args.origin,message:'Autorizado',last_success:null,sync_state:'pending'};
  if(name==='cloud_poll')state={...state,message:'Sincronização confirmada',sync_state:'ok',last_success:123};
+ if(name==='cloud_login')state={...state,login_pending:true};
  if(name==='cloud_disconnect')state={enabled:false,origin:'',message:'Desconectada',last_success:null,sync_state:'disconnected'};
  return {structuredContent:{...state}};
 };
@@ -28,8 +29,19 @@ const tick=()=>new Promise(r=>setImmediate(r));
 (async()=>{
  $('cloudButton').onclick();await tick();
  assert.equal($('cloudTabInfra').attributes['aria-pressed'],'true');
- assert.equal($('cloudBadge').textContent,'Não configurada');
+ assert.equal($('cloudBadge').textContent,'Desconectada');
  assert.equal($('cloudCopyMcp').disabled,true);
+ assert.equal($('cloudSignedOut').hidden,false);assert.equal($('cloudSignedIn').hidden,true);
+ // Entrar: browser login, then the open window follows the real local state.
+ $('cloudLogin').click();await tick();assert.equal(calls.at(-1).name,'cloud_login');assert.match($('cloudLoginHelp').textContent,/navegador/);assert.equal($('cloudBadge').textContent,'Desconectada');
+ state={enabled:true,origin:'https://cloud.example.com',message:'Conta conectada',last_success:null,sync_state:'pending',login_pending:false,claude_client_id:'11111111-1111-4111-8111-111111111111'};
+ await ctx.cloudPassiveStatus();assert.equal($('cloudPlatforms').hidden,false);assert.equal($('cloudSignedIn').hidden,false);assert.equal($('cloudSignedOut').hidden,true);assert.equal($('cloudClientBox').hidden,false);
+ await $('cloudCopyClient').onclick();assert.equal(copied.pop(),'11111111-1111-4111-8111-111111111111');
+ // An expired login never looks connected.
+ state={enabled:false,origin:'',message:'Desativado',last_success:null,sync_state:'disconnected',login_pending:false};
+ await ctx.cloudPassiveStatus();$('cloudLogin').click();await tick();state.login_pending=false;await ctx.cloudPassiveStatus();
+ assert.equal($('cloudSignedOut').hidden,false);assert.equal($('cloudLogin').textContent,'Entrar');assert.equal($('cloudClientBox').hidden,true);
+ $('cloudTabInfra').click();
  $('cloudNext').click();assert.equal($('cloudConnection').hidden,false);
  $('cloudOrigin').value='https://relay.example.com';
  $('cloudToken').value='fixture-reader-token';
@@ -37,12 +49,12 @@ const tick=()=>new Promise(r=>setImmediate(r));
  assert.equal(calls.at(-1).name,'cloud_test');
  assert.equal($('cloudFeedback').dataset.result,'ok');
  assert.equal($('cloudToken').value,'fixture-reader-token');
- assert.equal($('cloudBadge').textContent,'Não configurada');
+ assert.equal($('cloudBadge').textContent,'Desconectada');
  assert(!calls.some(c=>c.name==='cloud_configure'));
  $('cloudOrigin').oninput();assert.equal($('cloudFeedback').dataset.result,'');
  preflightOK=false;$('cloudTest').click();await tick();
  assert.equal($('cloudFeedback').dataset.result,'error');
- assert.equal($('cloudBadge').textContent,'Não configurada');
+ assert.equal($('cloudBadge').textContent,'Desconectada');
  preflightOK=true;$('cloudTest').click();await tick();
  $('cloudSave').click();assert.equal($('cloudToken').value,'');await tick();
  assert.equal(calls.at(-1).name,'cloud_configure');
