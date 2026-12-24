@@ -105,8 +105,11 @@ def _source(origin, tenant):
 def status(_=None):
     with LOCK:
         conn = _load()
+        message = STATE['message']
+        if conn and message == 'Sincronizacao desativada.':
+            message = 'Conexao cadastrada. Aguardando primeira sincronizacao desta sessao.'
         return {'enabled': bool(conn), 'origin': conn[0] if conn else '',
-                'last_success': STATE['last_success'], 'message': STATE['message'],
+                'last_success': STATE['last_success'], 'message': message,
                 'busy': POLL_LOCK.locked(), 'persistent': os.name == 'nt',
                 'sync_state': STATE['sync_state'] if conn else 'disconnected'}
 
