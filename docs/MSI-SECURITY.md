@@ -22,7 +22,9 @@ O fluxo `.github/workflows/msi.yml` gera o executável e o MSI em uma máquina d
 - validação do Windows Installer, com ICE38, ICE64 e ICE91 suprimidas (perfil móvel e instalação para vários usuários);
 - verificação do Microsoft Defender sem detecções no executável e no MSI, com a proteção em tempo real desligada na máquina do GitHub.
 
-Não coberto: Defender em tempo real e SmartScreen, conta sem administrador, Windows 10/11 de mesa, assinatura e conexão com Claude e Codex pelo aplicativo empacotado. O módulo `instalar.py` ainda registra `server.py` e precisa passar a registrar `MissionControlMCP.exe`.
+Não coberto: Defender em tempo real e SmartScreen, conta sem administrador, Windows 10/11 de mesa, assinatura e uso com contas reais de Claude e Codex.
+
+A tela **Conectar Claude e Codex** (`src/integracoes.py`) registra `MissionControlMCP.exe`. O teste usa o Codex CLI real e uma configuração fictícia do Claude Desktop, executa os comandos registrados e desconecta tudo. O MSI não altera essas configurações ao ser removido: é preciso desconectar antes de desinstalar.
 
 ## Evidência anterior, no ambiente de desenvolvimento
 

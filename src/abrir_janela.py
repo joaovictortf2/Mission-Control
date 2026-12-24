@@ -7,6 +7,8 @@ import branding
 import updater
 import cloud_sync
 import history_import
+# The isolated preview is distributed without any code that changes Claude or Codex.
+if not branding.PREVIEW:import integracoes
 ROOT=pathlib.Path(__file__).resolve().parent
 DATA_ROOT=branding.DATA_ROOT
 STATE=DATA_ROOT/'window-state.json'
@@ -56,6 +58,13 @@ ALLOWED={
     'enviar_consulta_coordenador':server.send_coordinator_request,
     'dispensar_resposta_coordenador':server.dismiss_coordinator_reply,
 }
+
+if not branding.PREVIEW:
+    ALLOWED.update({
+        'integracoes_status':integracoes.status,
+        'integracao_conectar':lambda args:integracoes.change(args,True,claude_processes),
+        'integracao_desconectar':lambda args:integracoes.change(args,False,claude_processes),
+    })
 
 PREVIEW_BLOCKED={'consultar_atualizacao','verificar_atualizacao','configurar_atualizacao','instalar_atualizacao',
                  'enviar_instrucao_workspace','solicitar_execucao_tarefa'}
