@@ -2,6 +2,10 @@ name = "mission-control-cloud-preview"
 main = "gateway.mjs"
 compatibility_date = "2026-12-01"
 workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
 
 # Copy to wrangler.toml and replace placeholders; keep actual config local.
 # MC_GATEWAY_KEY must be set using wrangler secret put, never here.
