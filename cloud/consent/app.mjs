@@ -66,10 +66,15 @@ async function signedIn(){
   await proceed();
 }
 const api=async(method,path,body)=>portalRequest(fetch,config,await accessToken(),method,path,body);
+// An invite that came in the link is used without being displayed: it looks like a password and is one.
+function showInvite(){
+  $("invite").value=""; $("inviteBox").hidden=Boolean(invite);
+  $("joinHint").textContent=invite?"Seu convite foi reconhecido.":"Falta só o convite.";
+}
 async function proceed(){
   const profile=await api("GET","/v1/profile");
   if(profile.member!==true){
-    $("joinEmail").textContent=user.email; $("invite").value=invite||""; panel("join"); return;
+    $("joinEmail").textContent=user.email; showInvite(); panel("join"); return;
   }
   invite=null;
   if(desktop){$("pairEmail").textContent=user.email;panel("pair");return;}
@@ -153,9 +158,9 @@ $("google").addEventListener("click",()=>run(async()=>{
 $("joinForm").addEventListener("submit",e=>{
   e.preventDefault();
   run(async()=>{
-    let code; try{code=inviteCode($("invite").value);}catch{notice("Esse convite não parece completo. Copie o link inteiro que você recebeu.",true);return;}
+    let code; try{code=invite||inviteCode($("invite").value);}catch{notice("Esse convite não parece completo. Copie o link inteiro que você recebeu.",true);return;}
     const r=await api("POST","/v1/join",{invite:code});
-    if(r.member!==true){notice(r.reason==="full"?"Esta nuvem atingiu o limite de pessoas. Fale com quem enviou o convite.":"Convite inválido, usado ou vencido. Peça um novo a quem enviou.",true);return;}
+    if(r.member!==true){invite=null;showInvite();notice(r.reason==="full"?"Esta nuvem atingiu o limite de pessoas. Fale com quem enviou o convite.":"Convite inválido, usado ou vencido. Peça um novo a quem enviou.",true);return;}
     invite=null;$("invite").value="";await proceed();notice("Conta criada.");
   },"Não foi possível criar a conta agora. Aguarde um minuto e tente novamente.");
 });

@@ -48,10 +48,10 @@
   </section>
   <section class="panel" id="join" hidden>
     <h1>Crie sua conta</h1>
-    <p>Você entrou como <strong id="joinEmail"></strong>. Falta só o convite.</p>
+    <p>Você entrou como <strong id="joinEmail"></strong>. <span id="joinHint">Falta só o convite.</span></p>
     <form id="joinForm">
-      <label for="invite">Convite</label>
-      <input id="invite" autocomplete="off" spellcheck="false" maxlength="400" placeholder="Cole o link ou o código do convite" required>
+      <div id="inviteBox"><label for="invite">Convite</label>
+      <input id="invite" autocomplete="off" spellcheck="false" maxlength="400" placeholder="Cole o link ou o código do convite"></div>
       <div class="scope-box"><h2>O que fica guardado na nuvem</h2>
       <ul><li>Títulos das conversas que você autorizar, nomes de agentes, tarefas e resumos do andamento.</li><li>Suas mensagens e arquivos não são enviados.</li><li>Outros usuários não veem seus registros. O responsável por esta nuvem administra o banco de dados e consegue acessá-los.</li><li>Registros com mais de 30 dias são apagados da nuvem conforme você usa o Mission Control; só o mais recente permanece. Você pode excluir tudo quando quiser.</li></ul></div>
       <button type="submit" id="joinButton">Aceitar e criar conta</button>
