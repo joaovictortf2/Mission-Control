@@ -57,13 +57,25 @@ jobs:
           }
           Get-MpThreatDetection | ForEach-Object { "DETECCAO $($_.ThreatID) $((Get-MpThreat -ThreatID $_.ThreatID).ThreatName) $($_.Resources)" }
           $global:LASTEXITCODE = 0
-      - name: Segundo antivirus (ClamAV)
-        if: always()
-        run: |
-          choco install clamav -y --no-progress | Select-Object -Last 3
-          $bin = (Get-ChildItem 'C:\Program Files\ClamAV*' -Recurse -Filter clamscan.exe | Select-Object -First 1).DirectoryName
-          Copy-Item "$bin\conf_examples\freshclam.conf.sample" "$bin\freshclam.conf"
-          (Get-Content "$bin\freshclam.conf") -notmatch '^Example' | Set-Content "$bin\freshclam.conf"
-          & "$bin\freshclam.exe" | Select-Object -Last 4
-          & "$bin\clamscan.exe" -r --exclude=controle.txt C:\conferencia dist\msi\stage | Select-Object -Last 14
-          $global:LASTEXITCODE = 0
+      - uses: actions/upload-artifact@v4
+        with: {name: conferencia, path: "dist/msi/stage", retention-days: 1}
+  clamav:
+    needs: auditoria
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/download-artifact@v4
+        with: {name: conferencia, path: /tmp/c/novo}
+      - run: |
+          c=2bc7f8a952c68064af9e55d2ce2df68be4bb7fd5
+          git show $c:installers/previews/Mission-Control-Preview-2.0.0.zip > /tmp/c/previa.zip
+          git show $c:installers/previews/Instalar-Mission-Control-Preview-2.0.0.bat > /tmp/c/previa.bat
+          cp installers/Instalar-Mission-Control-v1.10.2.bat /tmp/c/estavel.bat
+          mkdir /tmp/c/previa && cd /tmp/c/previa && sed '1,/^:MC_PAYLOAD/d' ../previa.bat | tr -d '\r' | base64 -d > p.zip && unzip -q p.zip && ls
+          sudo apt-get update -qq && sudo apt-get install -y -qq clamav >/dev/null
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam | tail -3
+          printf '%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR''-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > /tmp/controle.txt
+          clamscan /tmp/controle.txt | head -1 || true
+          clamscan -r -i /tmp/c
