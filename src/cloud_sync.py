@@ -21,7 +21,7 @@ MAX_BYTES = 1024 * 1024
 INTERVAL = 30
 LOCK = threading.RLock()
 POLL_LOCK = threading.Lock()
-STATE = {'last_success': None, 'message': 'Sincronizacao desativada.'}
+STATE = {'last_success': None, 'message': 'Sincronizacao desativada.', 'sync_state': 'pending'}
 _MEMORY = None
 TOKEN = re.compile(r'mc1\.[0-9a-f]{24}\.[A-Za-z0-9_-]{43}\Z')
 TENANT = re.compile(r'[0-9a-f]{32}\Z')
@@ -107,24 +107,59 @@ def status(_=None):
         conn = _load()
         return {'enabled': bool(conn), 'origin': conn[0] if conn else '',
                 'last_success': STATE['last_success'], 'message': STATE['message'],
-                'busy': POLL_LOCK.locked(), 'persistent': os.name == 'nt'}
+                'busy': POLL_LOCK.locked(), 'persistent': os.name == 'nt',
+                'sync_state': STATE['sync_state'] if conn else 'disconnected'}
 
 
-def configure(args):
+def _connection_args(args):
     if not isinstance(args, dict) or set(args) != {'origin', 'reader_token'}:
         raise ValueError('Informe apenas a origem e o token de leitura.')
     origin = normalize_origin(args['origin'])
     token = args['reader_token']
     if not isinstance(token, str) or not TOKEN.fullmatch(token):
         raise ValueError('Token de leitura invalido.')
-    # Validate ownership/scope and response before replacing any saved connection.
+    return origin, token
+
+
+def _probe(origin, token):
+    """Read one bounded authenticated page without importing it or storing credentials."""
     try:
-        validate_page(fetch_page(origin, token, 0, 1), 0)
+        page = fetch_page(origin, token, 0, 1)
+        records = validate_page(page, 0)
+        if len(records) > 1:
+            raise ValueError('Resposta invalida.')
+        for record in records:
+            server._cloud_events(_source(origin, page['tenant_id']), record)
+    except urllib.error.HTTPError as exc:
+        # Only known status codes become fixed messages, never remote bodies/URLs.
+        message = {
+            401: 'Credencial de leitura recusada ou expirada.',
+            403: 'Credencial sem permissao de leitura.',
+            429: 'Limite de requisicoes atingido. Aguarde antes de tentar novamente.',
+            503: 'API indisponivel ou ainda nao configurada.',
+        }.get(exc.code, 'A API nao confirmou a conexao HTTPS.')
+        raise ValueError(message) from None
     except (OSError, ValueError, TypeError, KeyError, UnicodeError):
-        raise ValueError('O relay nao confirmou a credencial de leitura.') from None
+        raise ValueError('A API nao confirmou uma resposta de leitura valida. Verifique HTTPS, origem e credencial.') from None
+
+
+def test_connection(args):
+    """Explicit preflight: does not alter an existing connection or start polling."""
+    try:
+        origin, token = _connection_args(args)
+        _probe(origin, token)
+    except ValueError as exc:
+        return {'ok': False, 'message': str(exc)}
+    return {'ok': True, 'message': 'API HTTPS e credencial de leitura validadas. Nada foi salvo.'}
+
+
+def configure(args):
+    origin, token = _connection_args(args)
+    # Revalidate at save, even if the user already ran a successful preflight.
+    _probe(origin, token)
     with LOCK:
         _save(origin, token)
-        STATE.update(last_success=None, message='Conexao autorizada. Aguardando primeira sincronizacao.')
+        STATE.update(last_success=None, sync_state='pending', message='Conexao autorizada. Aguardando primeira sincronizacao.')
         return status()
 
 
@@ -133,7 +168,7 @@ def disconnect(_=None):
     with LOCK:
         SETTINGS.unlink(missing_ok=True)
         _MEMORY = None
-        STATE.update(last_success=None, message='Conexao removida deste dispositivo. Registros locais preservados.')
+        STATE.update(last_success=None, sync_state='pending', message='Conexao removida deste dispositivo. Registros locais preservados.')
         return status()
 
 
@@ -203,12 +238,12 @@ def poll(_=None):
                 if _load() != conn:
                     return status()
                 server.ingest_cloud_page(source, after, records)
-                STATE.update(last_success=time.time(), message=message)
+                STATE.update(last_success=time.time(), sync_state='ok', message=message)
         except (OSError, ValueError, TypeError, KeyError, UnicodeError, server.sqlite3.Error):
             # Never surface transport exceptions, remote messages, request URL or token.
             with LOCK:
                 if _load() == conn:
-                    STATE['message'] = 'Nao foi possivel sincronizar. Verifique o relay, o token e a conexao.'
+                    STATE.update(sync_state='error', message='Nao foi possivel sincronizar. Verifique a API, a credencial e a conexao.')
         return status()
     finally:
         POLL_LOCK.release()
