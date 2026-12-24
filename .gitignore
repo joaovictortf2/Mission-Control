@@ -44,3 +44,6 @@ cloud/worker/wrangler.toml
 cloud/consent/dist/
 node_modules/
 supabase/.temp/
+
+# Artefatos do empacotador MSI
+installers/msi/build/

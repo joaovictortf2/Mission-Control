@@ -23,9 +23,10 @@ class MsiDesignTests(unittest.TestCase):
         self.assertEqual(package.find('w:MajorUpgrade', ns).attrib['Schedule'], 'afterInstallInitialize')
         for tag in ('CustomAction','Binary','RemoveFile','RemoveFolder','ServiceInstall','ServiceControl'):
             self.assertEqual(tree.findall(f'.//w:{tag}', ns), [])
-        files = tree.findall('.//w:File', ns)
-        self.assertEqual({f.attrib['SourceFile'] if 'SourceFile' in f.attrib else f.attrib['Source'] for f in files},
-                         {r'$(var.ApprovedStage)\MissionControl.exe',r'$(var.ApprovedStage)\mission-control.ico',r'$(var.ApprovedStage)\LICENSE.rtf'})
+        # Somente a pasta gerada por build_msi.py; os dados nunca sao declarados.
+        self.assertEqual(tree.findall('.//w:File', ns), [])
+        self.assertEqual([f.attrib['Include'] for f in tree.findall('.//w:Files', ns)], [r'$(var.Stage)\**'])
+        self.assertNotIn('Data', {d.attrib['Name'] for d in tree.findall('.//w:Directory', ns)})
         self.assertEqual(len(tree.findall('.//w:Shortcut', ns)), 2)
         self.assertTrue(all(v.attrib['Root']=='HKCU' for v in tree.findall('.//w:RegistryValue', ns)))
 

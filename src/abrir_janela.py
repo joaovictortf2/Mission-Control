@@ -315,4 +315,9 @@ if __name__=='__main__':
     elif '--native-window' in sys.argv:native_window(sys.argv[sys.argv.index('--native-window')+1])
     else:
         try:launch(automatic='--automatic' in sys.argv)
-        except Exception as e:print('Mission Control:',e,file=sys.stderr);sys.exit(1)
+        except Exception as e:
+            if branding.MSI_MANAGED:
+                # A windowed executable has no console to show the reason.
+                ctypes.windll.user32.MessageBoxW(None,str(e),'Mission Control',0x10)
+            else:print('Mission Control:',e,file=sys.stderr)
+            sys.exit(1)
