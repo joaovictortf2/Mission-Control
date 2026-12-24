@@ -4,6 +4,7 @@ Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o d
 
 ## 2.0 — preview de desenvolvimento (não publicado como atualização estável)
 - Ponte experimental para ingestão de estados de conversas autorizadas na nuvem.
+- Assistente de integrações para nuvem própria: infraestrutura, teste HTTPS de leitura sem persistência, conexão explícita, URL MCP copiável, status de sincronização e desconexão sem apagar dados locais.
 - Autorização de leitura e escrita separada por credencial, sem senhas de contas.
 - Cliente desktop opt-in; o serviço remoto e a autenticação OAuth de produção
   exigem configuração e validação separadas.
