@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import webbrowser
 
 import server
@@ -31,6 +32,8 @@ _CLIENT = ''
 _TENANTS = {}  # Identity already confirmed in this process, by origin and credential digest.
 _LOGIN = None
 LOGIN_SECONDS = 600
+RETRY = {}  # Same text after a failed send keeps its ID, so it can never arrive twice.
+MESSAGE_ID = re.compile(r'[0-9a-f]{32}\Z')
 TOKEN = re.compile(r'mc1\.[0-9a-f]{24}\.[A-Za-z0-9_-]{43}\Z')
 TENANT = re.compile(r'[0-9a-f]{32}\Z')
 EVENT_ID = re.compile(r'[A-Za-z0-9_.:-]{1,100}\Z')
@@ -344,6 +347,7 @@ def poll(_=None):
                 _TENANTS.clear()
                 _TENANTS[key] = tenant
                 STATE.update(last_success=time.time(), sync_state='ok', message=message)
+            _refresh_messages(origin, token, source)
         except (OSError, ValueError, TypeError, KeyError, UnicodeError, server.sqlite3.Error):
             # Never surface transport exceptions, remote messages, request URL or token.
             with LOCK:
@@ -354,7 +358,75 @@ def poll(_=None):
         POLL_LOCK.release()
 
 
+def send_message(args):
+    """User action in the local window. Cloud conversations go through the account; the rest stay on this computer."""
+    project, session = server.query_fields(args, 'project', 'session')
+    digest = server.cloud_conversation(project, session)
+    if digest is None:
+        return server.send_coordinator_request(args)
+    text = args.get('message')
+    if not isinstance(text, str) or not text.strip() or len(text.strip()) > 2000:
+        raise ValueError('Escreva uma mensagem de ate 2000 caracteres.')
+    text = text.strip()
+    with LOCK:
+        conn = _load()
+    if not conn:
+        raise ValueError('Entre na sua conta para enviar mensagens a esta conversa.')
+    origin, token = conn
+    tenant = _TENANTS.get(hashlib.sha256((origin + '\0' + token).encode('ascii')).digest())
+    if tenant is None:
+        raise ValueError('Aguarde a primeira sincronizacao e tente novamente.')
+    source = _source(origin, tenant)
+    key = (source, session, text)
+    rid = RETRY.setdefault(key, uuid.uuid4().hex)
+    try:
+        reply = _request(origin, '/v1/messages', method='POST', token=token,
+                         body={'id': rid, 'source': source, 'conversation': digest, 'text': text})
+        if not isinstance(reply, dict) or reply.get('ok') is not True or reply.get('id') != rid:
+            raise ValueError()
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        if exc.code == 400:
+            raise ValueError('Esta conversa nao pertence a conta conectada agora.') from None
+        if exc.code == 507:
+            raise ValueError('Ha muitas mensagens aguardando. Espere o Claude ler as anteriores.') from None
+        raise ValueError('A nuvem nao confirmou o envio. Tente novamente.') from None
+    except (OSError, ValueError, UnicodeError):
+        raise ValueError('A nuvem nao confirmou o envio. Tente novamente.') from None
+    server.record_cloud_message(project, session, rid, text, source)
+    RETRY.pop(key, None)
+    return {'ok': True, 'request_id': rid, 'message': 'Mensagem guardada. O Claude recebe quando voltar a trabalhar nesta conversa.'}
+
+
+def _refresh_messages(origin, token, source):
+    ids = server.open_cloud_messages(source)
+    if not ids:
+        return
+    try:
+        reply = _request(origin, '/v1/messages/status', method='POST', token=token, body={'ids': ids})
+        for item in reply['messages']:
+            text = item['reply']
+            if not MESSAGE_ID.fullmatch(item['id']) or type(item['delivered']) is not bool or not (
+                    text is None or isinstance(text, str) and 0 < len(text) <= 2000):
+                raise ValueError()
+            if item['id'] in ids:
+                server.update_cloud_message(source, item['id'], item['delivered'], text)
+    except (OSError, ValueError, TypeError, KeyError, UnicodeError):
+        pass  # Status stays as last confirmed; the next cycle tries again.
+
+
+def _wait_seconds():
+    """Check more often only while a recent message waits for the assistant."""
+    try:
+        with server.connect() as c:
+            recent = c.execute('SELECT 1 FROM message_delivery m JOIN coordinator_requests r ON r.request_id=m.request_id '
+                               'WHERE m.source IS NOT NULL AND r.response IS NULL AND r.created>? LIMIT 1', (time.time()-900,)).fetchone()
+        return 10 if recent else INTERVAL
+    except (OSError, server.sqlite3.Error):
+        return INTERVAL
+
+
 def watch(stop_event):
     while not stop_event.is_set():
         poll()
-        if stop_event.wait(INTERVAL):return
+        if stop_event.wait(_wait_seconds()):return

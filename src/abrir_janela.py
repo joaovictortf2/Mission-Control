@@ -55,7 +55,7 @@ ALLOWED={
     'consultar_progresso':local_snapshot,
     'importar_escritorio':server.import_office,
     'responder_pergunta':server.answer_question,
-    'enviar_consulta_coordenador':server.send_coordinator_request,
+    'enviar_consulta_coordenador':cloud_sync.send_message,
     'dispensar_resposta_coordenador':server.dismiss_coordinator_reply,
 }
 

@@ -31,6 +31,10 @@ O aplicativo abre no painel com todas as conversas. A barra lateral lista cada u
 
 As conversas chegam pelas integrações: use **Conectar Claude e Codex** para as deste computador e **Configurações → Entrar** para as da nuvem. Conversas do Codex criadas pela central em versões anteriores continuam disponíveis e aceitam novas instruções no painel **Conversa com Codex**.
 
+### Mensagens para a conversa
+
+Abra uma conversa e escreva em **Mensagens para a conversa**. O texto fica guardado e é entregue quando aquela conversa registrar o andamento ou consultar as mensagens. **Guardada** significa que o Claude ainda não recebeu; **Entregue** significa que a chamada dele recebeu o texto, não que o pedido foi executado. A resposta aparece no mesmo quadro. O Mission Control não consegue acordar uma conversa parada: escreva "continue" nela. Nas conversas da nuvem, a mensagem e a resposta passam pela sua conta e são apagadas após 30 dias, conforme o uso. Não envie senhas.
+
 As sessões criadas pela central solicitam o sandbox `workspace-write` (ou aceitam somente leitura quando o ambiente limita o acesso), sem solicitação de elevação automática (`never`). A central não aprova comandos fora do sandbox nem permissões nativas interativas; use o Codex original quando precisar dessas aprovações. As perguntas de negócio registradas pelo MCP continuam respondíveis no painel. A criação precisa de acesso autenticado do Codex e de versão compatível do app-server.
 
 Apenas as instruções digitadas diretamente na central e as respostas finais que ela recebe nessa execução são mantidas no SQLite local, para reabrir a conversa. Os textos desse histórico não são expostos pela consulta de progresso MCP. A descoberta passiva e os hooks continuam sem ler transcrições. Se a central for encerrada durante a execução, não presume conclusão: registra a situação como não confirmada quando reiniciar.
