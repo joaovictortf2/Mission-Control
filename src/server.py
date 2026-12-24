@@ -620,7 +620,7 @@ if __name__=='__main__':
         if PLATFORM not in PLATFORMS:sys.exit('Plataforma invalida')
     if '--hook' in sys.argv:
         try:
-            raw=json.load(sys.stdin);hook(raw)
+            raw=json.loads(sys.stdin.read().lstrip('\ufeff'));hook(raw)  # PowerShell may send a BOM
             if '--auto-context' in sys.argv and isinstance(raw,dict) and raw.get('hook_event_name')=='SessionStart' and raw.get('session_id'):
                 scope=json.dumps({'project':short(raw.get('cwd') or 'Projeto local',500),'session':short(raw.get('session_id'),100)},ensure_ascii=False)
                 note='Mission Control: esta sessao de trabalho foi registrada. Se as ferramentas MCP mission-control estiverem disponiveis, use o escopo '+scope+' com sincronizar_escritorio (IDs reais dos agentes; coordenador = ID da sessao), registrar_pergunta, consultar_respostas, consultar_solicitacoes e consultar_execucoes (atualizar_execucao confirma inicio e conclusao). Atualize atividades verificadas nos marcos; nunca invente agentes nem decisões. Nao use dados de outras conversas. Respeite a aprovacao do usuario.'

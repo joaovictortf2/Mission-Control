@@ -13,7 +13,7 @@ FOLDER = 'MissionControlPreview-2.0.0'
 BAT = 'Instalar-Mission-Control-Preview-2.0.0.bat'
 ZIP = 'Mission-Control-Preview-2.0.0.zip'
 FILES = ('abrir_janela.py','branding.py','cloud_sync.py','dashboard.html','discovery.py',
-         'history_import.py','integracoes.py','instalar.py','server.py','setup_preview.py','updater.py','mission-control.ico',
+         'history_import.py','server.py','setup_preview.py','updater.py','mission-control.ico',
          'mission-control-icon.png')
 
 LAUNCHER = r"""@echo off
