@@ -1,0 +1,41 @@
+# Migração para MSI — validação e bloqueio de publicação
+
+Estado em 24/12/2026: **em desenvolvimento; não há instalador MSI do aplicativo disponível**.
+O incidente do Defender na tentativa de baixar a prévia 2.0.0 continua em investigação. Não se confirmou a origem do arquivo temporário `.crdownload`, nem se trata de um falso positivo confirmado. A distribuição desta prévia segue suspensa. Não desative, exclua ou contorne proteções do Windows.
+
+## Arquitetura planejada
+
+- Instalador Windows Installer nativo, com interface padrão WiX, ícone, atalhos por usuário, entrada em Aplicativos instalados e atualização MSI com rollback. `installers/msi/MissionControl.wxs` é um **rascunho declarativo**, não um pacote compilado.
+- Separar os arquivos gerenciados pelo MSI (`%LOCALAPPDATA%\MissionControl\App`) dos projetos, SQLite, preferências e credenciais. O aplicativo deverá usar uma pasta de dados distinta; o MSI não deve registrar, substituir nem apagar dados de usuário. A implementação e a migração dessa separação ainda são pendentes.
+- Nenhum BAT autoextrator, custom action executável, instalação automática de dependências, alteração de política de scripts, execução como administrador, hooks ou ativação automática da integração no MSI. A integração, quando autorizada, será configurada no próprio aplicativo.
+- O modelo de distribuição prevê um executável standalone auditado, com dependências identificadas e licenciadas. Esse executável ainda não existe; o código do aplicativo não foi reempacotado durante a investigação.
+- A versão estável e seu atualizador não são modificados neste trabalho. A migração futura deve impedir que o atualizador legado sobrescreva a instalação MSI.
+
+## Evidência de testes no ambiente Windows
+
+O alvo `installers/msi/fixture.py` cria exclusivamente um MSI de laboratório com um arquivo de texto inerte, sem incluir qualquer arquivo do aplicativo, sem usar o ZIP/BAT suspenso e sem ações de execução. Não é instalador de produto e não deve ser distribuído.
+
+| Verificação | Resultado observado |
+|---|---|
+| Criação do banco MSI pela API nativa `msi.dll` | OK |
+| `MsiVerifyPackageW` no MSI de laboratório | retorno 0 |
+| Exportação das tabelas e verificação da lista de arquivos | OK, somente `fixture.txt` |
+| Ausência de tabelas de ações personalizadas, binários, serviços e registro no fixture | OK |
+| Teste estrutural XML do modelo de produto (por usuário, dois atalhos, sem ações personalizadas) | OK |
+| Tentativa real de instalação do fixture em diretório descartável de teste | Bloqueada: `msiexec` retornou 1601; log: acesso negado ao conectar ao serviço (`0x80070005`) |
+| Desinstalação, reparo, atualização, interface, validação ICE e preservação de dados ponta a ponta | Pendentes; não houve instalação bem-sucedida |
+| Compilação do modelo WiX do produto | Pendente: SDK e WiX não estão disponíveis neste ambiente, e executável aprovado não existe |
+| Antivírus, assinatura Authenticode, revisão oficial Microsoft | Pendentes |
+
+Os dois testes de código (`python -m unittest discover -s tests -p test_msi_fixture.py -v`) passaram. Nenhum instalador de aplicativo foi gerado, executado, publicado ou disponibilizado ao usuário. A pasta de teste tinha apenas o arquivo sentinela após a tentativa bloqueada. Não fizemos nenhuma alteração de segurança para permitir a instalação.
+
+## Portões obrigatórios antes de publicar uma versão MSI
+
+1. Encerrar o incidente e registrar o parecer da análise da amostra original (o envio ao portal Microsoft permanece pendente; preservamos o original e seus hashes).
+2. Revisar o código e as dependências, produzir inventário/SBOM e corrigir todos os achados bloqueantes. A revisão estática inicial não constitui certificação de ausência de malware.
+3. Implementar separação de dados e migração explícita com backup, validar rollback e desativar o mecanismo legado para instalações MSI.
+4. Construir com toolchain oficial fixada e dependências revisadas. Verificar o modelo WiX compilado e as regras ICE em runner Windows isolado. O executável e o MSI devem usar assinatura Authenticode válida com carimbo de tempo. Não armazenar certificado ou chave privada no GitHub.
+5. Realizar testes em VM Windows limpa com Defender ativo e atualizado: instalar sem admin, ícones/atalhos, execução normal, reparo, atualização, desinstalação, preservação de dados e confirmação das integrações opt-in. Submeter a amostra definitiva ao processo de segurança se houver detecção; não permitir arquivos detectados.
+6. Verificar assinatura do pacote e do manifesto de atualização com chave pública de confiança separada da hospedagem, recusar adulterações/downgrade não autorizado e publicar somente após revisão independente.
+
+Referências: [Windows Installer](https://learn.microsoft.com/windows/win32/msi/windows-installer-portal), [WiX UI](https://docs.firegiant.com/wix/tools/wixext/wixui/), [Microsoft SignTool](https://learn.microsoft.com/windows/win32/seccrypto/signtool), [Microsoft Security Intelligence](https://www.microsoft.com/en-us/wdsi/filesubmission).

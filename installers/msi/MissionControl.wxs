@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Design for the future audited release. No release staging directory or
+     application executable exists yet. Do not build/distribute before the
+     incident has been resolved and all release gates in docs/MSI-SECURITY.md
+     have been satisfied. Never use the suspended BAT as a payload. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Mission Control" Manufacturer="Mission Control"
+           Version="$(var.AppVersion)" UpgradeCode="{AF8AB65B-5B01-4F78-B05E-7141BBF0D4F6}"
+           Scope="perUser" Language="1033">
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="A newer version of Mission Control is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="MissionControlIcon" SourceFile="$(var.ApprovedStage)\mission-control.ico" />
+    <Property Id="ARPPRODUCTICON" Value="MissionControlIcon" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.ApprovedStage)\LICENSE.rtf" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="MCRoot" Name="MissionControl">
+        <Directory Id="MCApp" Name="App">
+          <!-- A separately audited and signed standalone Windows application.
+               No scripts, downloader or autoextracting BAT are launched by MSI. -->
+          <Component Id="AppExecutable" Guid="*">
+            <File Id="MCExe" Source="$(var.ApprovedStage)\MissionControl.exe" />
+            <RegistryValue Root="HKCU" Key="Software\Mission Control\Installer" Name="Executable" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+          <Component Id="AppIcon" Guid="*">
+            <File Id="MCIcon" Source="$(var.ApprovedStage)\mission-control.ico" />
+            <RegistryValue Root="HKCU" Key="Software\Mission Control\Installer" Name="Icon" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+          <Component Id="AppLicense" Guid="*">
+            <File Id="MCLicense" Source="$(var.ApprovedStage)\LICENSE.rtf" />
+            <RegistryValue Root="HKCU" Key="Software\Mission Control\Installer" Name="License" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="MenuShortcut" Guid="{50439677-1402-43D2-A3AD-B05CC44E214B}">
+        <Shortcut Id="MenuLink" Name="Mission Control" Target="[#MCExe]" WorkingDirectory="MCApp" Icon="MissionControlIcon" Advertise="no" />
+        <RegistryValue Root="HKCU" Key="Software\Mission Control\Installer" Name="MenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcut" Guid="{4FF37E87-7392-4AFA-936B-4D817528857A}">
+        <Shortcut Id="DesktopLink" Name="Mission Control" Target="[#MCExe]" WorkingDirectory="MCApp" Icon="MissionControlIcon" Advertise="no" />
+        <RegistryValue Root="HKCU" Key="Software\Mission Control\Installer" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Main" Title="Mission Control" Level="1">
+      <ComponentRef Id="AppExecutable" />
+      <ComponentRef Id="AppIcon" />
+      <ComponentRef Id="AppLicense" />
+      <ComponentRef Id="MenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+  </Package>
+</Wix>
