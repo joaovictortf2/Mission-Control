@@ -27,9 +27,9 @@ No preview, abra **Configurações → Integrações**. Em **Infraestrutura**, a
 
 ### Espaço de trabalho e conversas
 
-Ao abrir a janela independente, a tela inicial oferece **Nova conversa**. A barra lateral lista todas as conversas registradas, com busca, filtros de projeto/plataforma, indicação de atividade e perguntas pendentes. Clique numa conversa para carregar o painel correspondente; escolha **Visão consolidada** para ver todos os projetos.
+O aplicativo abre no painel com todas as conversas. A barra lateral lista cada uma, com busca, filtros de projeto e plataforma, indicação de atividade e perguntas pendentes. Clique numa conversa para ver somente ela. Para voltar, use **← Ver tudo** ou clique em **Mission Control**, no topo da barra lateral.
 
-Para iniciar uma conversa real diretamente pelo Mission Control, instale e autentique o Codex CLI no Windows (disponível no PATH), configure o MCP e, se desejar, os hooks. Informe uma pasta local existente e absoluta, um título opcional e a primeira instrução. Clique **Iniciar conversa** ou pressione Enter. A central usa o app-server local para criar a sessão e receber eventos; tarefas e subagentes só aparecem após relatos ou hooks reais. O próximo comando pode ser enviado no painel **Conversa com Codex** da mesma sessão após terminar o turno anterior. A central não inicia sessões externas já existentes nem cria novas conversas de Claude Cowork ou ChatGPT web; para elas use a integração ou importação anterior.
+As conversas chegam pelas integrações: use **Conectar Claude e Codex** para as deste computador e **Configurações → Entrar** para as da nuvem. Conversas do Codex criadas pela central em versões anteriores continuam disponíveis e aceitam novas instruções no painel **Conversa com Codex**.
 
 As sessões criadas pela central solicitam o sandbox `workspace-write` (ou aceitam somente leitura quando o ambiente limita o acesso), sem solicitação de elevação automática (`never`). A central não aprova comandos fora do sandbox nem permissões nativas interativas; use o Codex original quando precisar dessas aprovações. As perguntas de negócio registradas pelo MCP continuam respondíveis no painel. A criação precisa de acesso autenticado do Codex e de versão compatível do app-server.
 

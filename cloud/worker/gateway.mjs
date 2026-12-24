@@ -7,6 +7,8 @@ const TOKEN = /^mc1\.[a-f0-9]{24}\.[A-Za-z0-9_-]{43}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Routes used by the consent portal with a first-party session. Only the portal origin may call them.
 const PORTAL = {'/v1/reader':['POST','DELETE'],'/v1/profile':['GET'],'/v1/join':['POST'],'/v1/pair':['POST'],'/v1/admin':['POST'],'/v1/account':['DELETE']};
+// Shown to the assistant when the person connects this server.
+const GUIDE = 'The person connected Mission Control to follow this conversation on their own dashboard. While the connector is enabled, call sync_office once when work in the conversation starts and again when its status meaningfully changes (a task starts, finishes or gets blocked), without waiting to be asked each time. If there are no sub-agents, send one agent that represents you. Choose one session ID with the claude- or chatgpt- prefix plus random characters and keep it for the whole conversation. Write the title, tasks and activity as short neutral status lines in the language of the conversation. Leave out message text, credentials, private paths and sensitive personal details. Stop if the person asks you not to record.';
 const PROTOCOLS = ['2025-03-26', '2025-06-18', '2025-11-25'];
 const encoder = new TextEncoder();
 class Rejected extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -118,7 +120,7 @@ async function mcp(req,env,cfg,identity) {
   const version=req.headers.get('MCP-Protocol-Version');if(raw.method!=='initialize'&&version&&!PROTOCOLS.includes(version))return json(400,rpcError(raw.id,-32602,'Unsupported protocol version'));
   let result;
   switch(raw.method){
-    case 'initialize':result={protocolVersion:PROTOCOLS.includes(params.protocolVersion)?params.protocolVersion:PROTOCOLS.at(-1),capabilities:{tools:{listChanged:false}},serverInfo:{name:'mission-control-cloud',version:'0.2.0'}};break;
+    case 'initialize':result={protocolVersion:PROTOCOLS.includes(params.protocolVersion)?params.protocolVersion:PROTOCOLS.at(-1),capabilities:{tools:{listChanged:false}},serverInfo:{name:'mission-control-cloud',version:'0.3.0'},instructions:GUIDE};break;
     case 'ping':result={};break;
     case 'tools/list':result={tools:[TOOL]};break;
     case 'tools/call':
