@@ -25,3 +25,15 @@ update-in-progress.json
 update-backup/
 .mc-update-*/
 .mc-write-*
+
+# Ponte cloud: dados e configuracoes locais nunca entram no Git
+cloud-data/
+.cloud-data/
+cloud-settings.json
+cloud-sync-settings.json
+cloud-sync-state.json
+cloud-sync-token*
+cloud-token*
+cloud-connection.json
+cloud-connection.json.tmp
+auth.key

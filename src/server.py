@@ -1,5 +1,5 @@
 """Local MCP server and event collector. Python 3.10+, standard library only."""
-import sys, json, sqlite3, os, time, pathlib, datetime, uuid
+import sys, json, sqlite3, os, time, pathlib, datetime, uuid, hashlib, re
 import branding
 from contextlib import contextmanager
 ROOT = pathlib.Path(__file__).resolve().parent
@@ -32,6 +32,7 @@ def connect():
     c.execute('CREATE TABLE IF NOT EXISTS discovered_sessions (session TEXT PRIMARY KEY, project TEXT NOT NULL, title TEXT NOT NULL, updated REAL NOT NULL)')
     c.execute("CREATE TABLE IF NOT EXISTS workspace_sessions (session TEXT PRIMARY KEY, project TEXT NOT NULL, title TEXT NOT NULL, updated REAL NOT NULL, sandbox TEXT NOT NULL DEFAULT 'workspace-write')")
     c.execute('CREATE TABLE IF NOT EXISTS workspace_turns (id TEXT PRIMARY KEY, session TEXT NOT NULL, message TEXT NOT NULL, reply TEXT NOT NULL, state TEXT NOT NULL, created REAL NOT NULL)')
+    c.execute("CREATE TABLE IF NOT EXISTS cloud_receipts (source TEXT NOT NULL, seq INTEGER NOT NULL, event_id TEXT NOT NULL, PRIMARY KEY(source,seq), UNIQUE(source,event_id))")
     try:
         with c: yield c
     finally: c.close()
@@ -84,14 +85,16 @@ def snapshot():
     for row in rows:
         e=json.loads(row['data'])
         if e.get('platform')=='codex' and e['session'] in workspace_projects:e['project']=workspace_projects[e['session']]
-        p=projects.setdefault(e['project'],{'id':e['project'],'name':pathlib.Path(e['project']).name or e['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
+        p=projects.setdefault(e['project'],{'id':e['project'],'name':e.get('cloud_project_name') or pathlib.Path(e['project']).name or e['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
         sid=e['session']
         conv=p['conversations'].setdefault(sid,{'id':sid,'title':sid,'updated':row['ts'],'platform':e.get('platform','claude')})
         if e.get('conversation_title'): conv['title']=e['conversation_title']
         conv['updated']=row['ts']
+        if e.get('source')=='cloud':conv['cloud_read_only']=True
         if e.get('kind')=='office_task':
             tid=e['session']+':'+e['task']
             t={'id':tid,'title':e['title'],'status':e['task_status'],'agent':e['session']+':'+e['agent'] if e.get('agent') else '', 'session':sid}
+            if e.get('source')=='cloud':t['cloud_read_only']=True
             if p['tasks'].get(tid)!=t:
                 p['tasks'][tid]=t
                 p['events'].append({'time':row['ts'],'agent':'Tarefas','session':sid,'activity':t['title']+' - '+{'todo':'pendente','working':'em andamento','done':'concluida','blocked':'bloqueada'}[t['status']],'status':t['status']})
@@ -105,8 +108,12 @@ def snapshot():
         if e.get('status'): a['status']=e['status']
         if e.get('activity'): a['activity']=e['activity']
         a['updated']=row['ts']
+        if e.get('source')=='cloud':
+            for key in [k for k,link in p['links'].items() if link['to']==aid]:
+                del p['links'][key]
         if e.get('parent'):
-            parent=e['session']+':'+e['parent']; p['agents'].setdefault(parent,{'id':parent,'name':'Orquestrador','status':'working','activity':'Coordenando agentes','updated':row['ts'],'session':e['session'],'platform':conv['platform']})
+            parent=e['session']+':'+e['parent']
+            if e.get('source')!='cloud':p['agents'].setdefault(parent,{'id':parent,'name':'Orquestrador','status':'working','activity':'Coordenando agentes','updated':row['ts'],'session':e['session'],'platform':conv['platform']})
             p['links'][parent+'>'+aid]={'from':parent,'to':aid,'label':'Delegação'}
         if e.get('task'):
             tid=e['session']+':'+e['task']; t=p['tasks'].setdefault(tid,{'id':tid,'title':'Tarefa '+e['task'],'status':'todo','agent':aid,'session':sid})
@@ -159,6 +166,7 @@ def sync_office(args, platform=None):
         return value.strip()
     project=field(args,'project',500)
     session=field(args,'session',100)
+    if project.startswith('mc-cloud-') or session.startswith('mc-cloud-'):raise ValueError('Identificador reservado para sincronizacao na nuvem.')
     conversation_title=field(args,'conversation_title',160,True)
     agents=args.get('agents')
     tasks=args.get('tasks',[])
@@ -201,6 +209,96 @@ def sync_office(args, platform=None):
         c.executemany('INSERT INTO events(ts,data) VALUES (?,?)',[(now,json.dumps(e,ensure_ascii=False)) for e in events])
     return {'ok':True,'project':project,'session':session,'agents_updated':len(agents),'tasks_updated':len(tasks),'source':'coordinator','message':'Estado registrado. Repita quando houver mudancas verificadas.'}
 
+def _cloud_field(obj, key, limit=100, optional=False):
+    value=obj.get(key,'')
+    if not isinstance(value,str) or len(value)>limit or (not optional and not value.strip()) or any(ord(ch)<32 or ord(ch)==127 for ch in value):
+        raise ValueError('Campo de nuvem invalido.')
+    return value.strip()
+
+def _cloud_id(obj,key,optional=False):
+    value=_cloud_field(obj,key,100,optional)
+    if value and not re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}',value):
+        raise ValueError('Identificador de nuvem invalido.')
+    return value
+
+def _cloud_keys(obj,allowed,required):
+    if not isinstance(obj,dict) or not required<=obj.keys() or not obj.keys()<=allowed:
+        raise ValueError('Estrutura de nuvem invalida.')
+
+def _cloud_digest(*keys):
+    return hashlib.sha256(json.dumps(keys,ensure_ascii=False,separators=(',',':')).encode('utf-8')).hexdigest()
+
+def _cloud_events(source,entry):
+    _cloud_keys(entry,{'seq','event_id','platform','office'},{'seq','event_id','platform','office'})
+    if entry['platform'] not in ('chatgpt','claude'):raise ValueError('Plataforma de nuvem invalida.')
+    office=entry['office']
+    _cloud_keys(office,{'project','session','conversation_title','agents','tasks'},{'project','session','conversation_title','agents'})
+    raw_project=_cloud_id(office,'project')
+    raw_session=_cloud_id(office,'session')
+    if not raw_session.startswith((entry['platform']+'-','cloud-')):raise ValueError('Sessao de nuvem invalida.')
+    title=_cloud_field(office,'conversation_title',160,True) or raw_session
+    # Keep source, platform and raw scope independent of local or other cloud conversations.
+    project='mc-cloud-'+_cloud_digest(source,entry['platform'],raw_project)
+    session='mc-cloud-'+_cloud_digest(source,entry['platform'],raw_project,raw_session)
+    agents=office['agents'];tasks=office.get('tasks',[])
+    if not isinstance(agents,list) or not 1<=len(agents)<=80 or not isinstance(tasks,list) or len(tasks)>300:
+        raise ValueError('Limite da sincronizacao excedido.')
+    base={'project':project,'session':session,'source':'cloud','platform':'cloud-'+entry['platform'],
+          'conversation_title':title,'cloud_project_name':raw_project}
+    events=[];parents={};task_ids=set()
+    for agent in agents:
+        _cloud_keys(agent,{'id','name','status','activity','parent'},{'id','name','status','activity'})
+        ident=_cloud_id(agent,'id')
+        parent=_cloud_id(agent,'parent',True)
+        status=_cloud_field(agent,'status',20)
+        if ident in parents or parent==ident or status not in AGENT_STATES:
+            raise ValueError('Agente de nuvem invalido.')
+        parents[ident]=parent
+        events.append(dict(base,kind='office_sync',agent=ident,name=_cloud_field(agent,'name'),
+                           status=status,activity=_cloud_field(agent,'activity',240,True),parent=parent))
+    for ident in parents:
+        current=ident;visited=set()
+        while current:
+            if current not in parents or current in visited:raise ValueError('Hierarquia de nuvem invalida.')
+            visited.add(current);current=parents[current]
+    for task in tasks:
+        _cloud_keys(task,{'id','title','status','agent'},{'id','title','status'})
+        ident=_cloud_id(task,'id');agent=_cloud_id(task,'agent',True);status=_cloud_field(task,'status',20)
+        if ident in task_ids or (agent and agent not in parents) or status not in TASK_STATES:
+            raise ValueError('Tarefa de nuvem invalida.')
+        task_ids.add(ident)
+        events.append(dict(base,kind='office_task',task=ident,title=_cloud_field(task,'title',240),
+                           task_status=status,agent=agent))
+    return events
+
+def cloud_cursor(source):
+    if not isinstance(source,str) or not re.fullmatch(r'[a-f0-9]{64}',source):raise ValueError('Origem invalida.')
+    with connect() as c:
+        return c.execute('SELECT COALESCE(MAX(seq),0) FROM cloud_receipts WHERE source=?',(source,)).fetchone()[0]
+
+def ingest_cloud_page(source,after,records):
+    """Validate all entries before committing event rows and cursor receipts atomically."""
+    if not isinstance(source,str) or not re.fullmatch(r'[a-f0-9]{64}',source) or type(after) is not int or after<0 or not isinstance(records,list) or len(records)>100:
+        raise ValueError('Pagina de nuvem invalida.')
+    batch=[];cursor=after;seen=set()
+    for entry in records:
+        if not isinstance(entry,dict) or type(entry.get('seq')) is not int or entry['seq']!=cursor+1 or entry['seq']>2**63-1:
+            raise ValueError('Sequencia de nuvem invalida.')
+        event_id=_cloud_id(entry,'event_id')
+        if event_id in seen:raise ValueError('Evento de nuvem duplicado.')
+        seen.add(event_id);cursor=entry['seq']
+        batch.append((entry['seq'],event_id,_cloud_events(source,entry)))
+    with connect() as c:
+        c.execute('BEGIN IMMEDIATE')
+        actual=c.execute('SELECT COALESCE(MAX(seq),0) FROM cloud_receipts WHERE source=?',(source,)).fetchone()[0]
+        if actual!=after:raise ValueError('Cursor alterado. Tente novamente.')
+        for seq,event_id,events in batch:
+            c.execute('INSERT INTO cloud_receipts(source,seq,event_id) VALUES (?,?,?)',(source,seq,event_id))
+            now=time.time()
+            c.executemany('INSERT INTO events(ts,data) VALUES (?,?)',[(now,json.dumps(e,ensure_ascii=False)) for e in events])
+    return cursor
+
+
 def import_office(args):
     if args.get('platform') not in ('chatgpt','manual'):raise ValueError('Selecione ChatGPT ou Manual.')
     if not isinstance(args.get('office'),dict):raise ValueError('Informe um objeto JSON.')
@@ -217,6 +315,7 @@ def query_fields(args,*keys):
 
 def register_question(args):
     project,session,qid,agent,question=query_fields(args,'project','session','question_id','agent','question')
+    if project.startswith('mc-cloud-') or session.startswith('mc-cloud-'):raise ValueError('A ponte de nuvem e somente para acompanhamento.')
     p=next((p for p in snapshot()['projects'] if p['id']==project),None)
     owner=next((a for a in (p or {}).get('agents',[]) if a.get('session')==session and a['id']==session+':'+agent),None)
     if not owner:raise ValueError('Registre o agente e a conversa antes de solicitar uma decisao.')
@@ -263,7 +362,7 @@ def send_coordinator_request(args):
     p=next((x for x in snapshot()['projects'] if x['id']==project),None)
     conversation=next((c for c in (p or {}).get('conversations',[]) if c['id']==session),None)
     if not conversation:raise ValueError('Conversa nao registrada.')
-    if conversation.get('platform') in ('chatgpt','manual') or conversation.get('discovered_only'):
+    if conversation.get('platform') not in ('claude','codex') or conversation.get('discovered_only'):
         raise ValueError('Conversa importada sem conexao ativa com coordenador.')
     rid=uuid.uuid4().hex
     with connect() as c:
@@ -301,6 +400,7 @@ def request_task_execution(args):
     data=snapshot()
     source=next((p for p in data['projects'] if p['id']==project),None)
     task=next((t for t in (source or {}).get('tasks',[]) if t['id']==session+':'+task_id and t['session']==session),None)
+    if task and task.get('cloud_read_only'):raise ValueError('Tarefa de nuvem disponivel apenas para acompanhamento.')
     if not task or task['status'] not in ('todo','blocked'):raise ValueError('A tarefa nao esta pendente ou bloqueada.')
     if task['status']=='blocked' and any(not q['decision'] and q['session']==session and (not task.get('agent') or task['agent']==session+':'+q['agent']) for q in source['questions']):
         raise ValueError('Responda a decisao pendente antes de retomar esta tarefa.')
@@ -458,6 +558,7 @@ def dispatch(method,p):
             if not all(isinstance(a.get(k),str) and a[k] for k in required): raise ValueError('Campos obrigatórios ausentes')
             if a['status'] not in ('working','idle','done','blocked','stopped','unknown'): raise ValueError('Status inválido')
             event={k:short(a[k],500 if k=='project' else 240) for k in required+['task','title','parent','task_status','conversation_title'] if k in a}
+            if event['project'].startswith('mc-cloud-') or event['session'].startswith('mc-cloud-'):raise ValueError('Identificador reservado para sincronizacao na nuvem.')
             previous=next((p for p in snapshot()['projects'] if p['id']==event['project']),None)
             if previous and any(c['id']==event['session'] and c.get('platform','claude')!=PLATFORM for c in previous['conversations']):
                 raise ValueError('ID de conversa pertence a outra plataforma.')

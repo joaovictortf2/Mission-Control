@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "mission-control-cloud-preview",
+  "version": "2.0.0-preview.1",
+  "description": "Integração opt-in experimental para registrar o estado real da conversa ativa no Mission Control. Requer um relay privado e credencial própria.",
+  "repository": "https://github.com/joaovictortf2/Mission-Control",
+  "license": "MIT",
+  "keywords": ["mission-control", "mcp", "project-management", "sync"]
+}

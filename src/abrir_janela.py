@@ -5,6 +5,7 @@ import server
 import discovery
 import branding
 import updater
+import cloud_sync
 ROOT=pathlib.Path(__file__).resolve().parent
 STATE=ROOT/'window-state.json'
 AUTO_OPEN=ROOT/'auto-open.flag'
@@ -34,6 +35,10 @@ def dispatch_task(args):
     return result
 
 ALLOWED={
+    'cloud_status':cloud_sync.status,
+    'cloud_configure':cloud_sync.configure,
+    'cloud_poll':cloud_sync.poll,
+    'cloud_disconnect':cloud_sync.disconnect,
     'consultar_atualizacao':lambda _:updater.status(),
     'verificar_atualizacao':lambda _:updater.check(),
     'configurar_atualizacao':updater.configure,
@@ -146,6 +151,7 @@ def serve(resume=False):
     os.replace(temp,STATE)
     stop_discovery=threading.Event()
     threading.Thread(target=discovery.watch,args=(stop_discovery,),daemon=True).start()
+    threading.Thread(target=cloud_sync.watch,args=(stop_discovery,),daemon=True).start()
     try:
         http.timeout=2
         while not http.updating and (time.monotonic()-http.last_access<IDLE_TIMEOUT or discovery.ACTIVE_WORKSPACES or http.preparing):

@@ -1,0 +1,27 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const html=fs.readFileSync(__dirname+'/../src/dashboard.html','utf8');
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+assert(html.includes('type="password"'));
+assert(html.includes('cloud-chatgpt'));
+assert(html.includes('!t.cloud_read_only'));
+const elements=new Map();
+const $=id=>{if(!elements.has(id))elements.set(id,{textContent:'',value:'',disabled:false,showModal(){},close(){},addEventListener(){}});return elements.get(id)};
+const calls=[];
+const request=async(_method,{name,arguments:args})=>{calls.push({name,args});return{structuredContent:{enabled:true,origin:'https://relay.example.com',message:'Autorizado',last_success:null}}};
+const ctx=vm.createContext({$,localToken:'local-session',request,fmt:String,refresh:async()=>{},confirm:()=>true});
+const chunk=script.slice(script.indexOf('let cloudBusy=false'),script.indexOf("$('updateButton').onclick="));
+vm.runInContext(chunk,ctx);
+(async()=>{
+ await ctx.cloudAction('cloud_status');
+ assert.equal($('cloudOrigin').value,'https://relay.example.com');
+ $('cloudToken').value='test-no-real-credential';
+ $('cloudSave').onclick();
+ assert.equal($('cloudToken').value,'');
+ await new Promise(r=>setImmediate(r));
+ assert.equal(calls.at(-1).name,'cloud_configure');
+ assert.equal($('cloudMessage').textContent,'Autorizado');
+ assert(!$('cloudMessage').textContent.includes('test-no-real-credential'));
+ await ctx.cloudAction('cloud_poll');assert.equal(calls.at(-1).name,'cloud_poll');
+ console.log('Cloud UI: opt-in configuration, credential field cleared, status and manual poll passed.');
+})().catch(e=>{console.error(e);process.exitCode=1});

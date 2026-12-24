@@ -8,6 +8,17 @@ Acompanhe projetos, conversas, agentes, tarefas e decisões de Claude e Codex em
 
 Na tela inicial, crie uma conversa do Codex local ou abra um escritório existente pela barra lateral. O painel recebe eventos reais durante a execução e mantém as perguntas, tarefas e histórico separados por conversa.
 
+## Preview de sincronização em nuvem (código-fonte)
+
+Este ramo experimental prepara a ponte HTTPS entre conversas autorizadas
+e o desktop. O serviço remoto e o plugin precisam de configuração separada.
+A versão estável 1.10.2 e o manifesto de atualização continuam inalterados.
+O preview não recebe dados de todas as conversas da conta, não acessa
+históricos privados e não está disponível como plugin público aprovado.
+
+- [Guia da integração em nuvem](docs/CLOUD-CONNECTION.md)
+- [Requisitos e limites de segurança](SECURITY.md)
+
 ## Instalação rápida
 
 1. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/).

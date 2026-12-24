@@ -2,6 +2,12 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## 2.0 — preview de desenvolvimento (não publicado como atualização estável)
+- Ponte experimental para ingestão de estados de conversas autorizadas na nuvem.
+- Autorização de leitura e escrita separada por credencial, sem senhas de contas.
+- Cliente desktop opt-in; o serviço remoto e a autenticação OAuth de produção
+  exigem configuração e validação separadas.
+
 ## v1.10.2
 - Corrige leitura UTF-8 da lista MCP do Codex no Windows, evitando falha CP1252 durante registro.
 - Mensagem clara em caso de resposta JSON inválida, sem alterar configuração existente.
