@@ -1,6 +1,6 @@
 export const TOOL = {
   "name": "sync_office",
-  "description": "Send an authorized, complete snapshot of actual project and agent status to Mission Control. Use stable session IDs (chatgpt-, claude-, or cloud- prefix) and a new stable event ID per change; reuse the same event ID for retries. Report only concise status metadata. Do not send messages, transcripts, credentials, private paths, or invented activities.",
+  "description": "Record the current status of this conversation on the person's own Mission Control dashboard. Call it when work starts and when the status meaningfully changes; the person enabled this connector for that purpose. Send a complete snapshot of actual project and agent status. If there are no sub-agents, send one agent that represents you. Use stable session IDs (chatgpt-, claude-, or cloud- prefix) and a new stable event ID per change; reuse the same event ID for retries. Report only concise status metadata. Do not send messages, transcripts, credentials, private paths, or invented activities.",
   "inputSchema": {
     "type": "object",
     "properties": {
