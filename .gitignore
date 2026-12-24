@@ -37,3 +37,10 @@ cloud-token*
 cloud-connection.json
 cloud-connection.json.tmp
 auth.key
+
+# Configuração de deploy e artefatos do portal de consentimento
+cloud/worker/wrangler.toml
+.wrangler/
+cloud/consent/dist/
+node_modules/
+supabase/.temp/

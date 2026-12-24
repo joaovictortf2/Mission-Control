@@ -7,6 +7,9 @@ Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o d
 - Autorização de leitura e escrita separada por credencial, sem senhas de contas.
 - Cliente desktop opt-in; o serviço remoto e a autenticação OAuth de produção
   exigem configuração e validação separadas.
+- Importação local em lote de catálogos ZIP/JSON do ChatGPT e Claude (formato Claude experimental), sem persistir mensagens; títulos e identificadores derivados não são publicados por MCP.
+- Gateway HTTPS com verificação de tokens OAuth, allowlist de clientes, recurso assinado, limites de requisições e credenciais de leitura separadas.
+- Migração Supabase PostgreSQL com RLS, cotas, revogação e testes SQL; portal de consentimento e modelo de manifesto OAuth. A implantação, os testes SQL reais e a revisão pública permanecem pendentes.
 
 ## v1.10.2
 - Corrige leitura UTF-8 da lista MCP do Codex no Windows, evitando falha CP1252 durante registro.

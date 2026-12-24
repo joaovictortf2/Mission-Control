@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INSTALLERS = ROOT / 'installers'
 FILES = {name: ROOT / 'src' / name for name in (
     'dashboard.html', 'server.py', 'instalar.py', 'setup_interativo.py',
-    'abrir_janela.py', 'Abrir-Mission-Control.bat', 'discovery.py', 'branding.py', 'updater.py', 'cloud_sync.py',
+    'abrir_janela.py', 'Abrir-Mission-Control.bat', 'discovery.py', 'branding.py', 'updater.py', 'cloud_sync.py', 'history_import.py',
 )}
 FILES.update({'README.md': ROOT / 'docs' / 'MANUAL.md', 'LICENSE': ROOT / 'LICENSE'})
 ICONS=('mission-control-icon.png','mission-control.ico')

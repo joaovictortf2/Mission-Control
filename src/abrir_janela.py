@@ -6,12 +6,14 @@ import discovery
 import branding
 import updater
 import cloud_sync
+import history_import
 ROOT=pathlib.Path(__file__).resolve().parent
 STATE=ROOT/'window-state.json'
 AUTO_OPEN=ROOT/'auto-open.flag'
 BROWSER_PROFILE=ROOT/'browser-profile'
 IDLE_TIMEOUT=900
 WINDOW_VERSION='1.10.2'
+HISTORY_IMPORT_LOCK=threading.Lock()
 def local_snapshot(_):
     return dict(server.snapshot(),discovery=dict(discovery.STATUS),workspace_history=discovery.workspace_history(),workspace_available=bool(discovery.executable()))
 
@@ -84,6 +86,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(404,{'error':'Nao encontrado'})
     def do_POST(self):
         if not self.authenticated():return self.json(403,{'error':'Acesso negado'})
+        if self.path in ('/history-import/chatgpt','/history-import/claude'):
+            return self.do_history_import()
         if self.path!='/api':return self.json(404,{'error':'Nao encontrado'})
         self.server.last_access=time.monotonic()
         try:
@@ -117,6 +121,38 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(400,{'error':str(e)})
         except Exception:
             return self.json(500,{'error':'Falha local ao atualizar a central.'})
+
+    def do_history_import(self):
+        # Separate, opt-in local binary upload; do not broaden the ordinary JSON API limit.
+        # The Origin/Host/token checks already ran in do_POST.
+        try:
+            length=int(self.headers.get('Content-Length','0'))
+        except ValueError:
+            return self.json(400,{'error':'Tamanho invalido.'})
+        if not 1<=length<=history_import.MAX_UPLOAD:
+            return self.json(413,{'error':'Selecione um ZIP ou JSON de ate 64 MiB.'})
+        if self.headers.get('Transfer-Encoding') or self.headers.get('Content-Type')!='application/octet-stream':
+            return self.json(400,{'error':'Formato de envio invalido.'})
+        if not HISTORY_IMPORT_LOCK.acquire(blocking=False):
+            return self.json(409,{'error':'Ja existe uma importacao em andamento.'})
+        try:
+            self.connection.settimeout(45)
+            raw=self.rfile.read(length)
+            if len(raw)!=length:
+                return self.json(400,{'error':'Arquivo incompleto.'})
+            # Prevent installation of an update while the local database is receiving records.
+            with self.server.update_lock:
+                if self.server.updating or self.server.preparing:
+                    return self.json(409,{'error':'Atualizacao em andamento.'})
+                result=server.import_history(raw,self.path.rsplit('/',1)[-1])
+            self.server.last_dashboard=self.server.last_access=time.monotonic()
+            return self.json(200,result)
+        except ValueError as e:
+            return self.json(400,{'error':str(e)})
+        except Exception:
+            return self.json(500,{'error':'Falha local ao importar historico.'})
+        finally:
+            HISTORY_IMPORT_LOCK.release()
 
 def load_state():
     try:

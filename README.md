@@ -15,9 +15,13 @@ e o desktop. O serviço remoto e o plugin precisam de configuração separada.
 A versão estável 1.10.2 e o manifesto de atualização continuam inalterados.
 O preview não recebe dados de todas as conversas da conta, não acessa
 históricos privados e não está disponível como plugin público aprovado.
+O catálogo de histórico pode ser importado em lote a partir de uma exportação oficial
+escolhida pelo usuário (ZIP/JSON de até 64 MiB); os títulos ficam no computador e
+não são enviados por MCP. O formato Claude ainda exige validação com um arquivo real.
 
 - [Guia da integração em nuvem](docs/CLOUD-CONNECTION.md)
 - [Requisitos e limites de segurança](SECURITY.md)
+- [Preparação OAuth, PostgreSQL/RLS e implantação HTTPS](docs/CLOUD-DEPLOYMENT.md)
 
 ## Instalação rápida
 

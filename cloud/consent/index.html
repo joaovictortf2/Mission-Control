@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src {{CONNECT_SRC}}; base-uri 'none'; form-action 'none'; object-src 'none'; img-src 'self'">
+<title>Conexões · Mission Control</title>
+<link rel="stylesheet" href="./style.css">
+<script defer src="./vendor/supabase.js"></script>
+<script type="module" src="./app.mjs"></script>
+</head>
+<body>
+<main>
+  <header class="brand"><span class="mark" aria-hidden="true">MC</span><strong>Mission Control</strong></header>
+  <section class="panel" id="loading"><p id="loadingText">Preparando conexão segura...</p></section>
+  <section class="panel" id="login" hidden>
+    <h1>Entre no Mission Control</h1>
+    <p>Use seu próprio e-mail. Não precisamos da senha do Claude, ChatGPT ou Codex.</p>
+    <form id="emailForm">
+      <label for="email">E-mail</label>
+      <input id="email" type="email" inputmode="email" autocomplete="email" maxlength="254" required>
+      <button type="submit" id="sendCode">Enviar código</button>
+    </form>
+    <form id="otpForm" hidden>
+      <p>Digite o código recebido no seu e-mail. Se ainda não tem uma conta do Mission Control, ela será criada após a confirmação.</p>
+      <label for="otp">Código de acesso</label>
+      <input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="10" pattern="[0-9]{6,10}" required>
+      <button type="submit" id="verifyCode">Confirmar e entrar</button>
+      <div class="actions"><button type="button" class="secondary" id="resend">Reenviar código</button><button type="button" class="secondary" id="changeEmail">Trocar e-mail</button></div>
+    </form>
+  </section>
+  <section class="panel" id="consent" hidden>
+    <span class="eyebrow">AUTORIZAÇÃO DE CONEXÃO</span>
+    <h1 id="consentTitle">Autorizar conexão?</h1>
+    <p>Conta: <strong id="consentEmail"></strong></p>
+    <div class="scope-box">
+      <h2>Permissões do Mission Control</h2>
+      <ul><li>Enviar metadados de status, projetos, agentes e tarefas autorizados pela conversa.</li><li>Não permite ler outras conversas, baixar históricos, acessar o banco local ou controlar seu computador.</li></ul>
+      <h2>Permissões da identidade solicitadas pelo cliente</h2>
+      <ul id="scopes"></ul>
+      <p>Retorno para: <span class="url" id="redirectUri"></span></p>
+    </div>
+    <div class="actions"><button id="approve">Autorizar</button><button id="deny" class="secondary">Recusar</button></div>
+    <button id="cancelConsent" class="secondary standalone">Cancelar e sair</button>
+  </section>
+  <section class="panel" id="existing" hidden>
+    <h1 id="existingTitle">Conexão anteriormente autorizada</h1>
+    <p>O provedor de identidade confirmou que esta conta já autorizou o cliente. Deseja retornar agora?</p>
+    <div class="actions"><button id="continueExisting">Continuar</button><button id="cancelExisting" class="secondary">Cancelar e sair</button></div>
+  </section>
+  <section class="panel" id="reader" hidden>
+    <h1>Conectar o aplicativo Windows</h1>
+    <p>Conta: <strong id="readerEmail"></strong></p>
+    <h2>Credencial de leitura</h2>
+    <p>Crie um token dedicado a este computador. Ele só permite a leitura de registros sincronizados da sua conta. No Mission Control, abra <strong>Conexões</strong> e informe a origem da nuvem e o token. A credencial nunca será exibida novamente; guarde-a somente no aplicativo ou em um gerenciador seguro.</p>
+    <label>Origem da nuvem <output id="readerOrigin"></output></label>
+    <button id="generate">Gerar novo token</button>
+    <div id="newToken" class="scope-box" hidden>
+      <label for="readerToken">Token (exibido somente nesta tela)</label>
+      <input id="readerToken" type="password" readonly autocomplete="off">
+      <div class="actions"><button id="reveal" type="button" class="secondary">Mostrar</button><button id="copyToken" type="button" class="secondary">Copiar</button><button id="clearToken" type="button" class="secondary">Ocultar definitivamente</button></div>
+      <p>Guarde também o identificador, que permite revogar esta credencial depois: <code id="readerTokenId"></code></p>
+    </div>
+    <hr>
+    <h2>Revogar uma credencial</h2>
+    <p>O token não poderá mais consultar o serviço e a próxima sincronização desse computador falhará. Os dados existentes no computador serão preservados.</p>
+    <form id="revokeForm">
+      <label for="revokeId">Identificador do token (24 caracteres hexadecimais)</label>
+      <input id="revokeId" pattern="[0-9a-f]{24}" maxlength="24" autocomplete="off" required>
+      <button class="secondary danger" type="submit" id="revoke">Revogar token</button>
+    </form>
+    <hr>
+    <h2>Autorizações OAuth</h2>
+    <p id="grantsHint">Consulte ou revogue o acesso concedido a um cliente. Tokens OAuth já emitidos podem continuar válidos até expirar.</p>
+    <button class="secondary" id="listGrants">Consultar autorizações</button>
+    <ul id="grantsList"></ul>
+    <button class="secondary standalone" id="signOut">Sair desta conta</button>
+  </section>
+  <p id="message" role="status" aria-live="polite"></p>
+  <footer>Seus dados só são sincronizados mediante autorização. Você pode revogar a conexão quando quiser.</footer>
+</main>
+</body>
+</html>

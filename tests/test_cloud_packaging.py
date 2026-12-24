@@ -16,6 +16,7 @@ class CloudPackaging(unittest.TestCase):
         raw,names=module.payload_for('2.0.0')
         with zipfile.ZipFile(io.BytesIO(raw)) as package:
             self.assertIn('cloud_sync.py',names)
+            self.assertIn('history_import.py',names)
             self.assertEqual(package.read('cloud_sync.py'),(ROOT/'src/cloud_sync.py').read_bytes().replace(b'\r\n',b'\n'))
             self.assertEqual(set(names),set(package.namelist()))
             self.assertNotIn('relay.py',names)

@@ -1,0 +1,6 @@
+{
+  "supabaseUrl": "https://PROJECT.supabase.co",
+  "publishableKey": "",
+  "gatewayOrigin": "https://GATEWAY.example.invalid",
+  "clients": []
+}

@@ -1,6 +1,7 @@
 """Local MCP server and event collector. Python 3.10+, standard library only."""
 import sys, json, sqlite3, os, time, pathlib, datetime, uuid, hashlib, re
 import branding
+import history_import
 from contextlib import contextmanager
 ROOT = pathlib.Path(__file__).resolve().parent
 DB = ROOT / 'mission-control.sqlite3'
@@ -33,6 +34,7 @@ def connect():
     c.execute("CREATE TABLE IF NOT EXISTS workspace_sessions (session TEXT PRIMARY KEY, project TEXT NOT NULL, title TEXT NOT NULL, updated REAL NOT NULL, sandbox TEXT NOT NULL DEFAULT 'workspace-write')")
     c.execute('CREATE TABLE IF NOT EXISTS workspace_turns (id TEXT PRIMARY KEY, session TEXT NOT NULL, message TEXT NOT NULL, reply TEXT NOT NULL, state TEXT NOT NULL, created REAL NOT NULL)')
     c.execute("CREATE TABLE IF NOT EXISTS cloud_receipts (source TEXT NOT NULL, seq INTEGER NOT NULL, event_id TEXT NOT NULL, PRIMARY KEY(source,seq), UNIQUE(source,event_id))")
+    c.execute("CREATE TABLE IF NOT EXISTS imported_history (session TEXT PRIMARY KEY, platform TEXT NOT NULL CHECK(platform IN ('chatgpt','claude')), title TEXT NOT NULL, updated REAL NOT NULL)")
     try:
         with c: yield c
     finally: c.close()
@@ -48,6 +50,28 @@ def store_discovered(items,complete=True):
         if complete:c.execute('DELETE FROM discovered_sessions')
         c.executemany('INSERT OR REPLACE INTO discovered_sessions(session,project,title,updated) VALUES (?,?,?,?)',
                       [(x['session'],x['project'],x['title'],x['updated']) for x in items])
+
+
+def import_history(raw, platform):
+    # Parse/validate the complete export before opening a write transaction.
+    items, counts = history_import.parse_export(raw, platform)
+    added = updated = existing = 0
+    with connect() as c:
+        c.execute('BEGIN IMMEDIATE')
+        for item in items:
+            previous = c.execute('SELECT title,updated FROM imported_history WHERE session=?',
+                                 (item['session'],)).fetchone()
+            if previous is None:
+                c.execute('INSERT INTO imported_history(session,platform,title,updated) VALUES (?,?,?,?)',
+                          (item['session'],item['platform'],item['title'],item['updated']))
+                added += 1
+            elif item['updated'] > previous['updated']:
+                c.execute('UPDATE imported_history SET title=?,updated=? WHERE session=?',
+                          (item['title'],item['updated'],item['session']))
+                updated += 1
+            else:
+                existing += 1
+    return dict(counts,ok=True,added=added,updated=updated,existing=existing)
 
 def hook(raw):
     if not isinstance(raw,dict) or not isinstance(raw.get('session_id'),str) or not raw['session_id'].strip():return
@@ -72,12 +96,13 @@ def hook(raw):
     # Never persist prompt, tool arguments, raw outputs, credentials or transcript.
     record(evt)
 
-def snapshot():
+def snapshot(include_history=True):
     projects={}
     with connect() as c:
         rows=c.execute('SELECT ts,data FROM events ORDER BY id').fetchall()
         dispatches=[dict(row) for row in c.execute('SELECT * FROM task_dispatches ORDER BY created DESC')]
         discovered=[dict(row) for row in c.execute('SELECT * FROM discovered_sessions')]
+        imported_history=[dict(row) for row in c.execute('SELECT * FROM imported_history')] if include_history else []
         workspaces=[dict(row) for row in c.execute('SELECT * FROM workspace_sessions')]
         questions=[dict(row) for row in c.execute('SELECT * FROM questions ORDER BY created DESC')]
         requests=[dict(row) for row in c.execute('SELECT r.* FROM coordinator_requests r WHERE NOT EXISTS (SELECT 1 FROM coordinator_dismissals d WHERE d.project=r.project AND d.session=r.session AND d.request_id=r.request_id) ORDER BY r.created DESC')]
@@ -132,6 +157,12 @@ def snapshot():
             p=projects.setdefault(item['project'],{'id':item['project'],'name':pathlib.Path(item['project']).name or item['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
             if item['session'] not in p['conversations']:
                 p['conversations'][item['session']]={'id':item['session'],'title':item['title'] or ('Trabalho '+item['session'][-8:]),'updated':item['updated'],'platform':'codex','discovered_only':True}
+    # Imported archives are catalog entries only; cannot be mistaken for a live agent.
+    for item in imported_history:
+        project='mc-history-'+item['platform']
+        p=projects.setdefault(project,{'id':project,'name':'Histórico ChatGPT' if item['platform']=='chatgpt' else 'Histórico Claude','agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
+        p['conversations'].setdefault(item['session'],{'id':item['session'],'title':item['title'],
+                'updated':item['updated'],'platform':item['platform'],'discovered_only':True,'history_only':True})
     # Explicitly created workspaces survive discovery scans, including empty sessions.
     for item in workspaces:
         p=projects.setdefault(item['project'],{'id':item['project'],'name':pathlib.Path(item['project']).name or item['project'],'agents':{},'tasks':{},'events':[],'links':{},'conversations':{}})
@@ -166,7 +197,7 @@ def sync_office(args, platform=None):
         return value.strip()
     project=field(args,'project',500)
     session=field(args,'session',100)
-    if project.startswith('mc-cloud-') or session.startswith('mc-cloud-'):raise ValueError('Identificador reservado para sincronizacao na nuvem.')
+    if project.startswith(('mc-cloud-','mc-history-')) or session.startswith(('mc-cloud-','mc-history-')):raise ValueError('Identificador reservado para sincronizacao na nuvem ou historico.')
     conversation_title=field(args,'conversation_title',160,True)
     agents=args.get('agents')
     tasks=args.get('tasks',[])
@@ -540,7 +571,7 @@ def dispatch(method,p):
         n=p.get('name'); a=p.get('arguments',{})
         if PLATFORM=='codex' and n in ('responder_pergunta','enviar_consulta_coordenador','dispensar_resposta_coordenador'):
             raise ValueError('Acao exclusiva da interface local do usuario.')
-        if n in ('abrir_mission_control','consultar_progresso'): return result(snapshot())
+        if n in ('abrir_mission_control','consultar_progresso'): return result(snapshot(include_history=False))
         if n=='sincronizar_escritorio': return result(sync_office(a))
         if n=='registrar_pergunta': return result(register_question(a))
         if n=='consultar_respostas': return result(get_answers(a))

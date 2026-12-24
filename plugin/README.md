@@ -13,3 +13,7 @@ O manifesto usa o formato portátil documentado de Agent Plugins e declara auten
 5. No aplicativo Windows, conecte o mesmo relay usando a credencial **reader** distinta. Essa credencial não pode chamar `sync_office` nem deve ser inserida em uma conversa.
 
 O diretório `skills` contém a instrução reutilizável; não contém scripts que leiam o histórico do ChatGPT/Claude. O transporte e suas permissões precisam ser validados por plataforma e plano em um teste real antes de distribuir.
+
+## Preparação OAuth para a futura versão pública
+
+O arquivo `mcp.oauth.example.json` é um modelo **separado** com cliente previamente cadastrado e placeholders. A implantação, o hook de tokens, a validação do parâmetro `resource` e a aprovação pelas plataformas são etapas obrigatórias antes de substituir `mcp.json`. Consulte [CLOUD-DEPLOYMENT.md](../docs/CLOUD-DEPLOYMENT.md).
