@@ -21,7 +21,7 @@ import updater
 class UpdaterIntegration(unittest.TestCase):
     def test_actual_process_restart_preserves_database(self):
         folder=pathlib.Path(__file__).resolve().parents[1]
-        with tempfile.TemporaryDirectory(prefix='mc-updater-integration-') as temp:
+        with tempfile.TemporaryDirectory(prefix='mc-updater-integration-',ignore_cleanup_errors=True) as temp:
             base=pathlib.Path(temp);root=base/'MissionControlClaude';root.mkdir()
             previous_version='1.10.0'
             package=folder/'updates'/f'Mission-Control-v{previous_version}.zip'
