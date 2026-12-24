@@ -16,7 +16,9 @@ A versão estável 1.10.2 e o manifesto de atualização continuam inalterados.
 **Nuvem própria:** cada operador deve criar seu banco Supabase e sua hospedagem HTTPS; nenhuma infraestrutura central é fornecida. O desktop local continua funcionando sem nuvem.
 Siga o [passo a passo de configuração](docs/NUVEM-PROPRIA.md).
 
-**Instalador de teste isolado 2.0:** [Baixar Mission-Control-Preview-2.0.0.zip](https://github.com/joaovictortf2/Mission-Control/raw/refs/heads/cloud-sync-preview/installers/previews/Mission-Control-Preview-2.0.0.zip). A prévia não substitui a instalação estável nem registra hooks. [Instruções da prévia](docs/PREVIEW.md).
+> **Aviso de segurança (24/12/2026):** a distribuição da prévia 2.0.0 foi suspensa após relato de uma detecção grave pelo Microsoft Defender durante a tentativa de instalação. O arquivo afetado e a classificação ainda precisam de confirmação. Não baixe nem execute a prévia, não permita a ameaça e não desative o antivírus. Os instaladores foram retirados da árvore atual enquanto investigamos. O código-fonte permanece disponível para auditoria.
+
+[Estado da prévia](docs/PREVIEW.md).
 
 O preview não recebe dados de todas as conversas da conta, não acessa
 históricos privados e não está disponível como plugin público aprovado.

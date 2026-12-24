@@ -1,17 +1,7 @@
-# Mission Control Preview 2.0 — instalação isolada
+# Mission Control Preview 2.0 — distribuição suspensa
 
-Este pacote é somente para testar o assistente de nuvem própria. **Não é uma atualização da versão estável.** A conexão OAuth real com ChatGPT e Claude ainda requer homologação.
+> **Aviso de segurança (24/12/2026):** a distribuição da prévia 2.0.0 foi suspensa após relato de uma detecção grave pelo Microsoft Defender durante a tentativa de instalação. O arquivo afetado e a classificação ainda precisam de confirmação. Não baixe nem execute a prévia, não permita a ameaça e não desative o antivírus. Os instaladores foram retirados da árvore atual enquanto investigamos. O código-fonte permanece disponível para auditoria.
 
-1. Instale Python 3.10 ou superior, se necessário.
-2. Extraia o ZIP e execute `Instalar-Mission-Control-Preview-2.0.0.bat`.
-3. Confirme a extração. O instalador usa exclusivamente `%LOCALAPPDATA%\MissionControlPreview-2.0.0`. Não sobrescreve pasta existente. Se já instalou, abra pelo atalho ou por `Abrir-Mission-Control-Preview.bat` dentro dessa pasta.
-4. Selecione a criação dos atalhos **Mission Control Preview 2.0** e a abertura da janela, se desejar. A prévia usa a janela de aplicativo Edge/Chrome com perfil separado; não instala componentes adicionais.
-5. Abra **Configurações → Integrações** e percorra Infraestrutura, Conexão e Plataformas. Para teste real use exclusivamente sua API HTTPS autorizada e a credencial de leitura gerada no seu portal. Clique em Testar conexão antes de Conectar. Sem API configurada é possível consultar a interface, mas não receber estados reais da nuvem.
+A prévia é experimental e não substitui a versão estável. O código e o histórico Git permanecem preservados para investigação. As instruções de instalação estão suspensas até a conclusão da análise de segurança.
 
-O banco SQLite, os tokens protegidos por DPAPI, o estado da janela e o perfil de navegador ficam na pasta exclusiva da prévia. Nenhuma conversa existente é copiada. Descoberta automática e execução local de Codex, registro MCP/hook, inicialização automática e atualizações estão desativados. A versão estável continua funcionando em sua própria pasta.
-
-- Para verificar a integridade sem instalar: `Instalar-Mission-Control-Preview-2.0.0.bat /verificar`.
-- Para remover a prévia, feche sua janela e aguarde o processo local finalizar; remova somente a pasta e os atalhos **Preview 2.0** após preservar os dados da prévia que desejar. Não remova a pasta `MissionControlClaude`.
-- [Guia de configuração de nuvem própria](https://github.com/joaovictortf2/Mission-Control/blob/cloud-sync-preview/docs/NUVEM-PROPRIA.md).
-
-Não carregue dados reais confidenciais até validar autenticação, revogação, isolamento e segurança da sua hospedagem.
+Se o Defender detectar uma ameaça, inicie as ações recomendadas e confira o Histórico de proteção. Não restaure nem permita o arquivo detectado. Consulte a [orientação oficial da Microsoft](https://support.microsoft.com/pt-br/windows/security/windows-security/protection-history-in-the-windows-security-app).
