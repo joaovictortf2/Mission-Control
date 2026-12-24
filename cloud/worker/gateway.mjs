@@ -59,7 +59,9 @@ function claims(token) {
   } catch {return null;}
 }
 async function upstream(url,headers,payload) {
-  const r=await fetch(url,{method:payload===undefined?'GET':'POST',headers,body:payload===undefined?undefined:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(10000)});
+  const r=await fetch(url,{method:payload===undefined?'GET':'POST',headers,body:payload===undefined?undefined:JSON.stringify(payload),redirect:'manual',signal:AbortSignal.timeout(10000)});
+  // Workers rejects redirect:'error'. Never forward credentials to a redirect target.
+  if(r.type==='opaqueredirect'||(r.status>=300&&r.status<400))reject(502,'Unexpected upstream redirect');
   return r;
 }
 async function user(req,env,cfg,oauth) {
