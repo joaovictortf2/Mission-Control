@@ -204,6 +204,13 @@ def connections(info):
     for x in found['items']:
         result = action(info, 'integracao_desconectar', target=x['target'], path=x.get('path'), confirmed=True)
         ok(state_of(result).get(x['target']) == 'desconectado', f"desconecta {x['target']}")
+    ok(action(info, 'inicio_status') == {'available': True, 'enabled': False}, 'abertura automatica vem desligada')
+    ok(action(info, 'inicio_alterar', enabled=True)['enabled'], 'liga a abertura com o Windows')
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Run') as key:
+        value = winreg.QueryValueEx(key, 'MissionControl')[0]
+    ok(value.lower() == f'"{LOCAL / "MissionControl" / "App" / "MissionControl.exe"}" --automatic'.lower(), 'comando de abertura aponta para o aplicativo')
+    ok(not action(info, 'inicio_alterar', enabled=False)['enabled'], 'desliga a abertura com o Windows')
 
 
 def main():
