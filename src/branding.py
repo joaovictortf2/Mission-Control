@@ -8,7 +8,8 @@ import uuid
 ROOT = pathlib.Path(__file__).resolve().parent
 PNG = ROOT / 'mission-control-icon.png'
 ICO = ROOT / 'mission-control.ico'
-APP_ID = 'MissionControl.Desktop'
+PREVIEW = False  # The isolated preview packager changes this constant in its copy.
+APP_ID = 'MissionControl.Preview' if PREVIEW else 'MissionControl.Desktop'
 
 
 def dashboard_html():

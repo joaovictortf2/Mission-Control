@@ -15,6 +15,8 @@ IDLE_TIMEOUT=900
 WINDOW_VERSION='1.10.2'
 HISTORY_IMPORT_LOCK=threading.Lock()
 def local_snapshot(_):
+    if branding.PREVIEW:
+        return dict(server.snapshot(),discovery={'enabled':False,'message':'Previa isolada: descoberta local desativada.'},workspace_history=[],workspace_available=False)
     return dict(server.snapshot(),discovery=dict(discovery.STATUS),workspace_history=discovery.workspace_history(),workspace_available=bool(discovery.executable()))
 
 def dispatch_task(args):
@@ -53,6 +55,9 @@ ALLOWED={
     'enviar_consulta_coordenador':server.send_coordinator_request,
     'dispensar_resposta_coordenador':server.dismiss_coordinator_reply,
 }
+
+PREVIEW_BLOCKED={'consultar_atualizacao','verificar_atualizacao','configurar_atualizacao','instalar_atualizacao',
+                 'enviar_instrucao_workspace','solicitar_execucao_tarefa'}
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*_):pass
@@ -98,6 +103,7 @@ class Handler(BaseHTTPRequestHandler):
             name=data.get('name')
             args=data.get('arguments',{})
             if (name not in ALLOWED and name!='instalar_atualizacao') or not isinstance(args,dict):raise ValueError('Acao nao permitida.')
+            if branding.PREVIEW and name in PREVIEW_BLOCKED:raise ValueError('Recurso desativado na previa isolada.')
             self.server.last_dashboard=time.monotonic()
             if name=='instalar_atualizacao':
                 with self.server.update_lock:
@@ -169,11 +175,11 @@ def load_state():
 
 def serve(resume=False):
     if not resume and load_state():return
-    if sys.platform=='win32' and updater.installed(ROOT) and branding.ICO.is_file():
+    if not branding.PREVIEW and sys.platform=='win32' and updater.installed(ROOT) and branding.ICO.is_file():
         # Refresh only existing shortcuts targeting this installation, including after an update.
         from setup_interativo import refresh_shortcut_icons
         refresh_shortcut_icons()
-    discovery.recover_workspaces()
+    if not branding.PREVIEW:discovery.recover_workspaces()
     previous=json.loads(STATE.read_text(encoding='utf-8')) if resume else None
     if previous and (not isinstance(previous.get('token'),str) or len(previous['token'])<32 or not 1024<=int(previous['port'])<=65535):raise ValueError('Estado de retomada inválido.')
     http=ThreadingHTTPServer(('127.0.0.1',int(previous['port']) if previous else 0),Handler)
@@ -187,7 +193,7 @@ def serve(resume=False):
     temp.write_text(json.dumps(state),encoding='utf8')
     os.replace(temp,STATE)
     stop_discovery=threading.Event()
-    threading.Thread(target=discovery.watch,args=(stop_discovery,),daemon=True).start()
+    if not branding.PREVIEW:threading.Thread(target=discovery.watch,args=(stop_discovery,),daemon=True).start()
     threading.Thread(target=cloud_sync.watch,args=(stop_discovery,),daemon=True).start()
     try:
         http.timeout=2
@@ -203,7 +209,7 @@ def serve(resume=False):
 def open_app(url):
     # Native desktop window when the optional WebView2 wrapper is installed.
     import importlib.util
-    if sys.platform=='win32' and importlib.util.find_spec('webview'):
+    if not branding.PREVIEW and sys.platform=='win32' and importlib.util.find_spec('webview'):
         subprocess.Popen([sys.executable,str(pathlib.Path(__file__).resolve()),'--native-window',url],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         return
     open_browser_app(url)
@@ -264,7 +270,7 @@ def should_open(previous,current):
     return bool(current) and not bool(previous & current)
 
 def watch_claude():
-    if sys.platform!='win32':return
+    if branding.PREVIEW or sys.platform!='win32':return
     # One watcher per installation and Windows session; no administrator required.
     kernel=ctypes.WinDLL('kernel32',use_last_error=True)
     kernel.CreateMutexW.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_wchar_p]
