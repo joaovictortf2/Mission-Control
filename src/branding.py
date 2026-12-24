@@ -3,6 +3,7 @@ import base64
 import ctypes
 import os
 import pathlib
+import re
 import sys
 import uuid
 
@@ -11,6 +12,19 @@ PNG = ROOT / 'mission-control-icon.png'
 ICO = ROOT / 'mission-control.ico'
 PREVIEW = False  # The isolated preview packager changes this constant in its copy.
 MSI_MANAGED = bool(getattr(sys, 'frozen', False)) and sys.platform == 'win32' and not PREVIEW
+
+
+def app_version(root=ROOT, *, managed=MSI_MANAGED):
+    """build_msi.py records the version of each package; the BAT line keeps its own."""
+    if not managed:
+        return '1.10.2'
+    version = (pathlib.Path(root) / 'app-version.txt').read_text(encoding='ascii').strip()
+    if not re.fullmatch(r'\d{1,3}\.\d{1,3}\.\d{1,5}', version):
+        raise RuntimeError('Versao da instalacao invalida. Repare o Mission Control.')
+    return version
+
+
+VERSION = app_version()
 APP_ID = 'MissionControl.Preview' if PREVIEW else 'MissionControl.Desktop'
 
 
@@ -48,7 +62,7 @@ def ensure_data_directory():
 def dashboard_html():
     html = (ROOT / 'dashboard.html').read_text(encoding='utf-8')
     if MSI_MANAGED:
-        html = html.replace('const MSI_INSTALL=false;', 'const MSI_INSTALL=true;')
+        html = html.replace('const MSI_INSTALL=false;', 'const MSI_INSTALL=true;').replace("version:'1.10.2'", f"version:'{VERSION}'")
     if not PNG.is_file():
         return html.replace('<!-- MC_ICON -->', '')
     data = PNG.read_bytes()

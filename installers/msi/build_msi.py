@@ -45,6 +45,7 @@ def build_msi(stage, version):
     rtf = OUT / 'LICENSE.rtf'
     rtf.write_text(license_rtf((ROOT / 'LICENSE').read_text(encoding='utf-8')), encoding='ascii')
     package = OUT / f'MissionControl-{version}-teste.msi'
+    (stage / '_internal' / 'app-version.txt').write_text(version, encoding='ascii')
     subprocess.run(['wix', 'build', str(HERE / 'MissionControl.wxs'), '-arch', 'x64', '-culture', 'pt-BR',
                     '-ext', 'WixToolset.UI.wixext', '-d', f'AppVersion={version}', '-d', f'Stage={stage}',
                     '-d', f'LicenseRtf={rtf}', '-pdbtype', 'none', '-o', str(package)], check=True)
@@ -59,7 +60,7 @@ if __name__ == '__main__':
         sys.exit('O MSI so pode ser gerado no Windows.')
     OUT.mkdir(parents=True, exist_ok=True)
     folder = build_stage()
-    (OUT / 'inventario.json').write_text(json.dumps(inventory(folder), indent=1), encoding='utf-8')
     for number in args.versions:
         result = build_msi(folder, number)
+        (OUT / f'inventario-{number}.json').write_text(json.dumps(inventory(folder), indent=1), encoding='utf-8')
         print(result.name, result.stat().st_size, hashlib.sha256(result.read_bytes()).hexdigest())

@@ -39,6 +39,14 @@
 .cloud-feedback[data-result="error"]{color:var(--red);border-color:#713a49}
 .cloud-guide{color:var(--blue);text-decoration:underline;text-underline-offset:3px;font-size:13px}
 .cloud-platform{border:1px solid var(--line);border-radius:9px;padding:12px;display:grid;gap:6px;background:var(--surface2)}
+#askDialog{width:min(460px,92vw);padding:0}
+.ask-content{padding:24px;display:grid;grid-template-columns:minmax(0,1fr);gap:15px;margin:0}
+.ask-head{display:flex;align-items:center;gap:12px}.ask-head h2{margin:0;font-size:19px;letter-spacing:-.3px}
+.ask-icon{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--surface2);border:1px solid var(--line);color:var(--mint);font-size:18px}
+.ask-content p{margin:0;color:var(--muted);line-height:1.5}
+.ask-detail{display:grid;gap:5px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-width:0}.ask-detail[hidden]{display:none}
+.ask-detail small{color:var(--muted)}.ask-detail code{font-size:12px;overflow-wrap:anywhere;user-select:text}
+.ask-actions{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap}
 .cloud-platform{min-width:0}.cloud-platform small{overflow-wrap:anywhere}
 .link-feedback{position:sticky;top:0;z-index:1}#linkDialog{width:min(620px,95vw);max-height:90vh;overflow:auto}#linkDialog .cloud-shell,#linkDialog .cloud-pane{grid-template-columns:minmax(0,1fr)}
 .cloud-platform strong{font-size:14px}
@@ -107,7 +115,7 @@
   <div id="linkFeedback" class="cloud-feedback link-feedback" role="status">Consultando este computador…</div>
   <div id="linkItems" class="cloud-pane"></div>
   <small class="cloud-help">Antes de desinstalar o Mission Control, desconecte tudo aqui.</small>
-</div></dialog><dialog id="updateDialog" class="task-dialog"><div class="task-dialog-content"><h2>Atualizações do Mission Control</h2><div id="updateCurrent" class="muted"></div><div id="updateAvailability" class="detail" role="status">Verifique se há uma nova versão.</div><label style="display:flex;align-items:center;gap:8px"><input id="automaticUpdate" type="checkbox"> Instalar automaticamente quando não houver agentes em execução</label><small>As atualizações substituem somente arquivos gerenciados. Conversas, banco e configurações são preservados. Feche ou reinicie as integrações externas após atualizar.</small><div class="actions"><button id="updateClose">Fechar</button><button id="updateCheck">Verificar agora</button><button id="updateInstall" class="q-approve hidden">Instalar e reiniciar</button></div></div></dialog><dialog id="executionDialog" class="task-dialog"><div class="task-dialog-content"><h2>Solicitar execução</h2><p id="executionTitle"></p><label>Conversa de destino<select id="executionTarget"></select></label><label>Agente responsável<select id="executionAgent"></select></label><small id="executionInfo"></small><small id="executionError" class="error" role="alert"></small><div class="actions"><button id="cancelExecution">Cancelar</button><button id="confirmExecution" class="q-approve">Solicitar execução</button></div></div></dialog>
+</div></dialog><dialog id="askDialog" class="task-dialog" aria-labelledby="askTitle" aria-describedby="askText"><form method="dialog" class="ask-content"><div class="ask-head"><span class="ask-icon" aria-hidden="true">⇄</span><h2 id="askTitle"></h2></div><p id="askText"></p><div id="askDetail" class="ask-detail"><small id="askDetailLabel"></small><code id="askDetailValue"></code></div><div class="ask-actions"><button type="submit" value="" id="askCancel">Cancelar</button><button type="submit" value="ok" id="askOk" class="q-approve"></button></div></form></dialog><dialog id="updateDialog" class="task-dialog"><div class="task-dialog-content"><h2>Atualizações do Mission Control</h2><div id="updateCurrent" class="muted"></div><div id="updateAvailability" class="detail" role="status">Verifique se há uma nova versão.</div><label id="automaticUpdateRow" style="display:flex;align-items:center;gap:8px"><input id="automaticUpdate" type="checkbox"> Instalar automaticamente quando não houver agentes em execução</label><small id="updateHelp">As atualizações substituem somente arquivos gerenciados. Conversas, banco e configurações são preservados. Feche ou reinicie as integrações externas após atualizar.</small><div class="actions"><button id="updateClose">Fechar</button><button id="updateCheck">Verificar agora</button><button id="updateInstall" class="q-approve hidden">Instalar e reiniciar</button><button id="updateDownload" class="q-approve hidden">Abrir página de download</button></div></div></dialog><dialog id="executionDialog" class="task-dialog"><div class="task-dialog-content"><h2>Solicitar execução</h2><p id="executionTitle"></p><label>Conversa de destino<select id="executionTarget"></select></label><label>Agente responsável<select id="executionAgent"></select></label><small id="executionInfo"></small><small id="executionError" class="error" role="alert"></small><div class="actions"><button id="cancelExecution">Cancelar</button><button id="confirmExecution" class="q-approve">Solicitar execução</button></div></div></dialog>
 <script>
 const PREVIEW_INSTALL=false;
 const MSI_INSTALL=false;
@@ -455,7 +463,7 @@ function receive(r){let s=r?.structuredContent;if(!s&&r?.content?.[0]?.text){try
 window.addEventListener('message',e=>{if(e.source!==parent)return;let m=e.data;if(!m||m.jsonrpc!=='2.0')return;if(m.id!=null&&pending.has(m.id)){let p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result)}else if(m.method==='ui/notifications/tool-result')receive(m.params);else if(m.method==='ui/resource-teardown'&&m.id!=null)parent.postMessage({jsonrpc:'2.0',id:m.id,result:{}},'*')});
 async function refresh(){if(connected){try{receive(await request('tools/call',{name:'consultar_progresso',arguments:{}}));return}catch{$('connection').textContent='Falha na atualização · tentando novamente'}}else if(mode==='real')render();else{$('update').textContent='Demonstração · '+fmt(Date.now()/1000)}}
 $('refresh').onclick=refresh;$('toggle').onclick=()=>{mode=mode==='demo'?'real':'demo';data=mode==='demo'?demo:real;workspacePage=mode==='real'?'home':'overview';projectId='';conversationId='';platformId='';$('platformSelect').value='';render();if(mode==='real')refresh()};
-async function start(){if(parent===window){if(!localToken)return;connected=true;mode='real';data=real;workspacePage='home';projectId='';conversationId='';$('notificationToggle').classList.remove('hidden');if(PREVIEW_INSTALL){$('previewBanner').classList.remove('hidden');document.title='Mission Control Preview';}else if(!MSI_INSTALL){$('updateButton').classList.remove('hidden');} $('cloudButton').classList.remove('hidden');if(MSI_INSTALL)$('linkButton').classList.remove('hidden');render();await refresh();if(!PREVIEW_INSTALL&&!MSI_INSTALL){checkUpdates(true);setInterval(()=>checkUpdates(true),6*60*60*1000);}setInterval(()=>{if(mode==='real')refresh()},5000);return;}try{await request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'Mission Control',version:'1.10.2'},appCapabilities:{}});notify('ui/notifications/initialized');connected=true;mode='real';data=real;workspacePage='overview';projectId='';conversationId='';render();await refresh();setInterval(()=>{if(mode==='real')refresh()},5000);new ResizeObserver(()=>notify('ui/notifications/size-changed',{height:document.documentElement.scrollHeight,width:document.documentElement.scrollWidth})).observe(document.body)}catch{$('connection').textContent='Não foi possível conectar ao host MCP'}}
+async function start(){if(parent===window){if(!localToken)return;connected=true;mode='real';data=real;workspacePage='home';projectId='';conversationId='';$('notificationToggle').classList.remove('hidden');if(PREVIEW_INSTALL){$('previewBanner').classList.remove('hidden');document.title='Mission Control Preview';}else $('updateButton').classList.remove('hidden'); $('cloudButton').classList.remove('hidden');if(MSI_INSTALL)$('linkButton').classList.remove('hidden');render();await refresh();if(!PREVIEW_INSTALL){checkUpdates(true);setInterval(()=>checkUpdates(true),6*60*60*1000);}setInterval(()=>{if(mode==='real')refresh()},5000);return;}try{await request('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'Mission Control',version:'1.10.2'},appCapabilities:{}});notify('ui/notifications/initialized');connected=true;mode='real';data=real;workspacePage='overview';projectId='';conversationId='';render();await refresh();setInterval(()=>{if(mode==='real')refresh()},5000);new ResizeObserver(()=>notify('ui/notifications/size-changed',{height:document.documentElement.scrollHeight,width:document.documentElement.scrollWidth})).observe(document.body)}catch{$('connection').textContent='Não foi possível conectar ao host MCP'}}
 
 let workspacePage=parent===window?'home':'overview', workspaceSending=false, workspaceDraftKey='', workspaceDrafts=new Map();
 let sidebarSignature='',historySignature='';
@@ -514,7 +522,10 @@ function renderUpdateInfo(info){
  $('updateInstall').classList.toggle('hidden',!(info.available&&info.installed));$('updateInstall').disabled=updateBusy;
  $('updateButton').textContent=info.available?'↑ Atualização disponível':'↻ Atualizações';
  $('updateButton').classList.toggle('on',!!info.available);
- if(!info.installed)updateText('A atualização automática está disponível somente para a instalação pelo BAT.');
+ const msi=info.managed==='msi';$('automaticUpdateRow').classList.toggle('hidden',msi);$('updateDownload').classList.toggle('hidden',!(msi&&info.available&&info.url));
+ if(msi)$('updateHelp').textContent='Para atualizar, baixe o novo instalador na página oficial e abra-o. Conversas, banco e configurações são preservados.';
+ if(msi&&!info.available)updateText(info.latest?'O Mission Control está atualizado.':'Verifique se há uma nova versão.');
+ else if(!msi&&!info.installed)updateText('A atualização automática está disponível somente para a instalação pelo BAT.');
  else if(info.available)updateText('Nova versão '+info.latest+' disponível no GitHub.');
  else updateText('O Mission Control está atualizado.');
  if(info.last_result?.state==='rolled_back')updateText('A última atualização falhou. A versão anterior foi recuperada.');
@@ -546,6 +557,14 @@ async function beginUpdate(automatic=false){
   updateText('O reinício ainda não foi confirmado. Aguarde e reabra o Mission Control. Não execute o instalador simultaneamente.');
  }catch(e){updateText(e.message||'Não foi possível atualizar.');}
  finally{updateBusy=false;updateInstalling=false;$('updateCheck').disabled=false;$('updateInstall').disabled=false;$('automaticUpdate').disabled=false;}
+}
+// Confirmação do próprio aplicativo; Esc e Cancelar respondem não.
+function ask({title,text,ok,label='',detail=''}){
+ const dialog=$('askDialog');if(dialog.open)return Promise.resolve(false);
+ $('askTitle').textContent=title;$('askText').textContent=text;$('askOk').textContent=ok;
+ $('askDetail').hidden=!detail;$('askDetailLabel').textContent=label;$('askDetailValue').textContent=detail;
+ dialog.returnValue='';dialog.showModal();$('askCancel').focus();
+ return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='ok'),{once:true}));
 }
 const linkTexts={
  claude_desktop:['Claude Desktop','Dá ao Claude as ferramentas do Mission Control para registrar agentes, tarefas e perguntas.','Abra o Claude Desktop para usar.'],
@@ -579,7 +598,11 @@ async function linkStatus(){
 async function linkChange(x,on){
  if(linkBusy)return;
  const [name,,after]=linkTexts[x.target];
- if(!confirm((on?'Conectar ':'Desconectar ')+name+'?\n\nSerá alterado, com backup:\n'+x.detail))return;
+ const swap=x.state==='antigo';
+ const yes=await ask({title:(swap?'Trocar a conexão: ':on?'Conectar: ':'Desconectar: ')+name,
+  text:(swap?'A conexão passa da versão antiga para esta. ':on?'O Mission Control será adicionado a este programa. ':'O Mission Control será removido deste programa. Seus registros continuam aqui. ')+(x.target==='claude_desktop'?'Feche o Claude por completo antes de continuar.':'Os outros MCPs e hooks são mantidos.'),
+  label:'Arquivo que será alterado, com backup',detail:x.detail,ok:swap?'Trocar':on?'Conectar':'Desconectar'});
+ if(!yes||linkBusy)return;
  linkFeedback(on?'Conectando…':'Desconectando…');
  try{
   linkRender(await linkCall(on?'integracao_conectar':'integracao_desconectar',{target:x.target,path:x.path,confirmed:true}));
@@ -668,7 +691,7 @@ function cloudDialogCleanup(){
 $('cloudClose').onclick=()=>{if(!cloudBusy){cloudDialogCleanup();$('cloudDialog').close();}};
 $('cloudDialog').addEventListener('cancel',event=>{if(cloudBusy)event.preventDefault()});
 $('cloudDialog').addEventListener('close',cloudDialogCleanup);
-$('cloudDisconnect').onclick=()=>{if(cloudState?.enabled&&confirm('Desconectar deste dispositivo? Os registros locais serão preservados.'))cloudAction('cloud_disconnect')};
+$('cloudDisconnect').onclick=async()=>{if(cloudState?.enabled&&await ask({title:'Desconectar a nuvem',text:'A credencial será removida deste computador. Os registros locais continuam aqui.',ok:'Desconectar'}))cloudAction('cloud_disconnect')};
 $('cloudPoll').onclick=()=>{if(cloudState?.enabled)cloudAction('cloud_poll')};
 $('cloudRefresh').onclick=()=>cloudPassiveStatus();
 for(const id of ['cloudOrigin','cloudToken'])$(id).oninput=()=>cloudFeedback('Dados alterados. Teste novamente antes de conectar.');
@@ -684,7 +707,7 @@ $('cloudCopyMcp').onclick=async()=>{
 };
 $('updateButton').onclick=()=>{if(!$('updateDialog').open)$('updateDialog').showModal();if(!updateInfo)checkUpdates();};
 $('updateClose').onclick=()=>{if(!updateInstalling)$('updateDialog').close()};$('updateDialog').addEventListener('cancel',event=>{if(updateInstalling)event.preventDefault()});
-$('updateCheck').onclick=()=>checkUpdates();$('updateInstall').onclick=()=>beginUpdate();
+$('updateCheck').onclick=()=>checkUpdates();$('updateInstall').onclick=()=>beginUpdate();$('updateDownload').onclick=()=>{const url=updateInfo?.url||'';if(url.startsWith('https://github.com/joaovictortf2/Mission-Control/releases/'))window.open(url,'_blank','noopener');};
 $('automaticUpdate').onchange=async()=>{try{const response=await request('tools/call',{name:'configurar_atualizacao',arguments:{automatic:$('automaticUpdate').checked}});if(!response.structuredContent)throw Error('Falha');if(updateInfo)renderUpdateInfo({...updateInfo,...response.structuredContent});}catch(e){$('automaticUpdate').checked=!!updateInfo?.automatic;updateText('Não foi possível salvar a preferência.');}};
 
 render();start();

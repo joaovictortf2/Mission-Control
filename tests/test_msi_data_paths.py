@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import urllib.error
 from unittest.mock import patch
 
 import branding
@@ -41,10 +42,29 @@ class MsiDataPathsTests(unittest.TestCase):
     def test_legacy_updater_blocked_without_network(self):
         with patch.object(branding,'MSI_MANAGED',True),patch.object(updater,'get_manifest') as fetch:
             self.assertFalse(updater.installed())
-            with self.assertRaises(ValueError):updater.check()
+            with self.assertRaises(ValueError):updater.configure({'automatic':True})
             with self.assertRaises(ValueError):updater.prepare(Path('.'),'2.0.1',{})
             fetch.assert_not_called()
         self.assertIn('instalar_atualizacao',abrir_janela.MSI_BLOCKED)
+
+    def test_msi_version_comes_from_package(self):
+        self.assertEqual(branding.VERSION,updater.VERSION)
+        with tempfile.TemporaryDirectory() as t:
+            file=Path(t)/'app-version.txt'
+            file.write_text('2.0.0');self.assertEqual(branding.app_version(t,managed=True),'2.0.0')
+            file.write_text('2.0');self.assertRaises(RuntimeError,branding.app_version,t,managed=True)
+
+    def test_msi_update_is_only_announced(self):
+        def check(reply):
+            with patch.object(branding,'MSI_MANAGED',True),patch.object(branding,'VERSION','2.0.0'),patch.object(updater,'fetch',side_effect=[reply]) as fetch:
+                result=updater.check();fetch.assert_called_once_with('msi.json',4096);return result
+        new=check(b'{"schema":1,"version":"2.0.1"}')
+        self.assertTrue(new['available']);self.assertFalse(new['installed'])
+        self.assertEqual(new['url'],'https://github.com/joaovictortf2/Mission-Control/releases/tag/v2.0.1')
+        self.assertFalse(check(b'{"schema":1,"version":"1.9.9"}')['available'])
+        self.assertFalse(check(urllib.error.HTTPError('u',404,'',{},None))['available'])
+        for bad in (b'[]',b'{"schema":1,"version":"2.0.1/../x"}',b'x',OSError(),urllib.error.HTTPError('u',500,'',{},None)):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):check(bad)
 
     def test_managed_dashboard_and_self_command(self):
         with patch.object(branding,'MSI_MANAGED',True),patch.object(sys,'frozen',True,create=True):
