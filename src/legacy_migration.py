@@ -4,15 +4,18 @@ Only the existing stable MissionControlClaude database is eligible. Credentials,
 runtime state, integrations, browser profiles and executable files are excluded.
 """
 from contextlib import closing
+import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import sqlite3
 import tempfile
 import time
 
 DB_NAME = 'mission-control.sqlite3'
 BACKUP_NAME = 'legacy-migration-backup.sqlite3'
+UPDATE_WINDOW = 600
 TABLES = frozenset({'events','questions','coordinator_requests','coordinator_dismissals',
                     'task_dispatches','discovered_sessions','workspace_sessions','workspace_turns',
                     'cloud_receipts','imported_history'})
@@ -61,6 +64,25 @@ def validate_snapshot(db):
     return {name:db.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0] for name in sorted(tables)}
 
 
+def legacy_service_running(state):
+    """Tell a live legacy service from a marker left by a crash or power loss.
+
+    The service keeps its loopback port open for its whole life, so only an
+    actively refused connection proves that it ended. Anything unclear (bad
+    marker, timeout, any listener on the port) counts as running.
+    """
+    if not state.exists():return False
+    try:
+        port=json.loads(state.read_text(encoding='utf-8'))['port']
+    except (OSError,ValueError,KeyError,TypeError):return True
+    if type(port) is not int or not 1024<=port<=65535:return True
+    try:
+        # Windows retries a refused loopback connection for about two seconds.
+        with socket.create_connection(('127.0.0.1',port),timeout=10):return True
+    except ConnectionRefusedError:return False
+    except OSError:return True
+
+
 def publish_exclusive(source,target):
     """No replacement; Windows rename fails if destination already exists."""
     if os.name=='nt':
@@ -78,10 +100,15 @@ def migrate(localappdata, data, *, confirmed=False):
     backup=plain_path(new/BACKUP_NAME)
     if not source.is_file():raise ValueError('Banco da instalacao antiga nao encontrado.')
     if target.exists() or backup.exists():raise FileExistsError('Ja existem dados ou backup no destino. Nenhum dado sera sobrescrito.')
-    # The state marker may be stale. Fail closed rather than modifying a live
-    # legacy installation or guessing whether its background service ended.
-    if plain_path(old/'window-state.json').exists():
-        raise ValueError('Feche completamente a central anterior e aguarde o servico terminar antes de migrar.')
+    # The legacy updater closes the port while it replaces program files (about
+    # two minutes at most). An older marker is a leftover: that installation can
+    # no longer open, so it must not keep the user's data out of reach.
+    update=plain_path(old/'update-in-progress.json')
+    if update.exists() and time.time()-update.stat().st_mtime<UPDATE_WINDOW:
+        raise ValueError('A central anterior esta sendo atualizada. Aguarde 10 minutos e tente migrar novamente.')
+    # The marker survives a crash; never remove it from the old installation.
+    if legacy_service_running(plain_path(old/'window-state.json')):
+        raise ValueError('Feche completamente a central anterior e aguarde o servico terminar antes de migrar. Se ela ja estiver fechada, reinicie o computador e tente novamente.')
     for suffix in ('-wal','-shm','-journal'):
         plain_path(old/(DB_NAME+suffix))
     new.mkdir(parents=True,exist_ok=True)
@@ -98,7 +125,14 @@ def migrate(localappdata, data, *, confirmed=False):
                 deadline=time.monotonic()+120
                 def progress(*_):
                     if time.monotonic()>deadline:raise TimeoutError('Tempo limite para copiar o banco excedido.')
-                src.backup(dst,pages=128,sleep=.05,progress=progress)
+                try:src.backup(dst,pages=128,sleep=.05,progress=progress)
+                except sqlite3.OperationalError as exc:
+                    # A write cut short leaves a journal that only a writable
+                    # connection can undo; the original is never opened for writing.
+                    journal=old/(DB_NAME+'-journal')
+                    if journal.exists() and journal.stat().st_size:
+                        raise ValueError('O banco anterior foi interrompido durante uma gravacao. Abra a central anterior uma vez para recupera-lo, feche-a e tente migrar novamente.') from exc
+                    raise
                 dst.execute('PRAGMA journal_mode=DELETE')
                 counts=validate_snapshot(dst)
         shutil.copyfile(snapshot,staged)
