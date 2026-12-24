@@ -39,6 +39,8 @@
 .cloud-feedback[data-result="error"]{color:var(--red);border-color:#713a49}
 .cloud-guide{color:var(--blue);text-decoration:underline;text-underline-offset:3px;font-size:13px}
 .cloud-platform{border:1px solid var(--line);border-radius:9px;padding:12px;display:grid;gap:6px;background:var(--surface2)}
+.cloud-platform{min-width:0}.cloud-platform small{overflow-wrap:anywhere}
+.link-feedback{position:sticky;top:0;z-index:1}#linkDialog{width:min(620px,95vw);max-height:90vh;overflow:auto}#linkDialog .cloud-shell,#linkDialog .cloud-pane{grid-template-columns:minmax(0,1fr)}
 .cloud-platform strong{font-size:14px}
 .cloud-platform small{color:var(--muted)}
 .cloud-endpoint{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -102,8 +104,8 @@
 </div></dialog><dialog id="linkDialog" class="task-dialog" aria-labelledby="linkTitle"><div class="cloud-shell">
   <header class="cloud-head"><div><small>Configurações / Integrações</small><h2 id="linkTitle">Conectar Claude e Codex</h2></div><button type="button" id="linkClose" aria-label="Fechar conexões">Fechar</button></header>
   <p class="cloud-help">Nada é conectado sem você confirmar. O arquivo de configuração de cada programa recebe um backup, e os outros MCPs e hooks são mantidos.</p>
+  <div id="linkFeedback" class="cloud-feedback link-feedback" role="status">Consultando este computador…</div>
   <div id="linkItems" class="cloud-pane"></div>
-  <div id="linkFeedback" class="cloud-feedback" role="status">Consultando este computador…</div>
   <small class="cloud-help">Antes de desinstalar o Mission Control, desconecte tudo aqui.</small>
 </div></dialog><dialog id="updateDialog" class="task-dialog"><div class="task-dialog-content"><h2>Atualizações do Mission Control</h2><div id="updateCurrent" class="muted"></div><div id="updateAvailability" class="detail" role="status">Verifique se há uma nova versão.</div><label style="display:flex;align-items:center;gap:8px"><input id="automaticUpdate" type="checkbox"> Instalar automaticamente quando não houver agentes em execução</label><small>As atualizações substituem somente arquivos gerenciados. Conversas, banco e configurações são preservados. Feche ou reinicie as integrações externas após atualizar.</small><div class="actions"><button id="updateClose">Fechar</button><button id="updateCheck">Verificar agora</button><button id="updateInstall" class="q-approve hidden">Instalar e reiniciar</button></div></div></dialog><dialog id="executionDialog" class="task-dialog"><div class="task-dialog-content"><h2>Solicitar execução</h2><p id="executionTitle"></p><label>Conversa de destino<select id="executionTarget"></select></label><label>Agente responsável<select id="executionAgent"></select></label><small id="executionInfo"></small><small id="executionError" class="error" role="alert"></small><div class="actions"><button id="cancelExecution">Cancelar</button><button id="confirmExecution" class="q-approve">Solicitar execução</button></div></div></dialog>
 <script>
