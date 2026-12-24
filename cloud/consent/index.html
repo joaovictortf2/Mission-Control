@@ -16,11 +16,20 @@
   <section class="panel" id="loading"><p id="loadingText">Preparando conexão segura...</p></section>
   <section class="panel" id="login" hidden>
     <h1>Entre no Mission Control</h1>
-    <p>Use seu próprio e-mail. Não precisamos da senha do Claude, ChatGPT ou Codex.</p>
-    <form id="emailForm">
+    <p>Use o e-mail e a senha que você criou no Supabase do Mission Control. Nunca digite aqui a senha do Claude, ChatGPT ou Codex.</p>
+    <form id="passwordForm">
+      <label for="loginEmail">E-mail</label>
+      <input id="loginEmail" type="email" inputmode="email" autocomplete="username" maxlength="254" required>
+      <label for="password">Senha</label>
+      <input id="password" type="password" autocomplete="current-password" maxlength="256" required>
+      <button type="submit" id="signIn">Entrar</button>
+      <button type="button" class="secondary standalone" id="useCode">Entrar com código por e-mail</button>
+    </form>
+    <form id="emailForm" hidden>
       <label for="email">E-mail</label>
       <input id="email" type="email" inputmode="email" autocomplete="email" maxlength="254" required>
       <button type="submit" id="sendCode">Enviar código</button>
+      <button type="button" class="secondary standalone" id="usePassword">Entrar com senha</button>
     </form>
     <form id="otpForm" hidden>
       <p>Digite o código recebido no seu e-mail. Se ainda não tem uma conta do Mission Control, ela será criada após a confirmação.</p>

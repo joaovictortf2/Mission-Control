@@ -1,7 +1,7 @@
 # Portal de autenticação e consentimento (preview)
 
-Portal estático separado do aplicativo Windows. O usuário confirma um código enviado
-por Supabase Auth ao próprio e-mail; o Mission Control não pede senhas de ChatGPT,
+Portal estático separado do aplicativo Windows. O usuário entra com a senha da própria
+conta no Supabase Auth deste projeto ou, com SMTP configurado, com um código por e-mail; o Mission Control não pede senhas de ChatGPT,
 Claude ou Codex nem implementa um banco de senhas. O formulário usa sessão Supabase em
 memória, sem persistência em localStorage, sem detecção automática de sessão na URL e
 sem redirecionamento automático do SDK ao aprovar/recusar.

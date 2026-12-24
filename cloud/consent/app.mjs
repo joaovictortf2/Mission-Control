@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const panels=["loading","login","consent","existing","reader"];
 const providerName=p=>p==="chatgpt"?"ChatGPT":"Claude";
 let auth, config, requestId, user=null, request=null, existing=null, email="", busy=false, attempts=0, cooldownUntil=0;
+let signInFailures=0, signInBlockedUntil=0;
 let receipt=null;
 function panel(id){for(const p of panels) $(p).hidden=p!==id;}
 function notice(text,error=false){$("message").textContent=text;$("message").dataset.error=String(error);}
@@ -11,6 +12,7 @@ function setButtons(){
   $("sendCode").disabled=busy||Date.now()<cooldownUntil;
   $("resend").disabled=busy||Date.now()<cooldownUntil;
   $("verifyCode").disabled=busy||attempts>=5;
+  $("signIn").disabled=busy||Date.now()<signInBlockedUntil;
 }
 function assert(ok){if(!ok)throw new Error("Operação inválida.");}
 function clearSensitive(){
@@ -25,12 +27,14 @@ function clearAccount(){
   user=null; request=null; existing=null; email=""; attempts=0; cooldownUntil=0;
   clearSensitive();
   $("email").value=""; $("email").disabled=false; $("otp").value="";
-  $("otpForm").hidden=true; $("emailForm").hidden=false;
+  $("loginEmail").value=""; $("password").value="";
+  showLogin("passwordForm");
   $("revokeId").value="";
   $("consentEmail").textContent=""; $("readerEmail").textContent="";
   $("grantsList").replaceChildren();
   panel("login");
 }
+function showLogin(id){for(const f of ["passwordForm","emailForm","otpForm"]) $(f).hidden=f!==id;}
 async function run(fn,failure) {
   if(busy)return;
   busy=true;setButtons();notice("");
@@ -74,15 +78,45 @@ async function sendCode(address){
   const res=await auth.signInWithOtp({email:address,options:{shouldCreateUser:true}});
   // Use a generic response for privacy; provider still enforces delivery and rate limits.
   email=address; attempts=0; $("otp").value="";
-  $("emailForm").hidden=true; $("otpForm").hidden=false;
+  showLogin("otpForm");
   notice("Se o e-mail estiver apto, você receberá o código. Aguarde até 60 segundos para reenviar.");
   if(res.error) return; // do not display account existence or provider error details
 }
+async function enter(){
+  // Validation of account and consent is independent of the sign-in response.
+  try { await signedIn(); }
+  catch{
+    panel("loading");$("loadingText").textContent="Não foi possível confirmar o cliente ou a conta. Nenhuma autorização será concedida.";
+    await auth.signOut({scope:"local"}).catch(()=>{});
+  }
+}
+async function passwordSignIn(address,password){
+  assert(Date.now()>=signInBlockedUntil);
+  assert(address && address.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) && password && password.length<=256);
+  const result=await auth.signInWithPassword({email:address,password});
+  if(result.error || !result.data?.session){
+    // Local delay only complements the provider rate limits. Same text for every cause.
+    signInFailures++;
+    if(signInFailures>=5){signInFailures=0;signInBlockedUntil=Date.now()+60_000;}
+    notice("E-mail ou senha incorretos, ou muitas tentativas. Confira e tente novamente em instantes.",true);
+    return;
+  }
+  signInFailures=0;
+  await enter();
+}
+$("passwordForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(busy)return;
+  const password=$("password").value;$("password").value="";
+  run(()=>passwordSignIn($("loginEmail").value.trim(),password),"Não foi possível entrar. Aguarde um pouco e tente novamente.");
+});
+$("useCode").addEventListener("click",()=>{if(busy)return;$("password").value="";notice("");showLogin("emailForm");});
+$("usePassword").addEventListener("click",()=>{if(busy)return;notice("");showLogin("passwordForm");});
 $("emailForm").addEventListener("submit",e=>{e.preventDefault();run(()=>sendCode($("email").value.trim()),"Não foi possível iniciar o acesso. Tente novamente mais tarde.");});
 $("resend").addEventListener("click",()=>run(()=>sendCode(email),"Ainda não é possível reenviar o código."));
 $("changeEmail").addEventListener("click",()=>{
   if(busy)return; email=""; attempts=0;$("otp").value="";$("email").value="";
-  $("emailForm").hidden=false;$("otpForm").hidden=true;notice("");setButtons();
+  showLogin("emailForm");notice("");setButtons();
 });
 $("otpForm").addEventListener("submit",e=>{
   e.preventDefault();
@@ -94,12 +128,7 @@ $("otpForm").addEventListener("submit",e=>{
       notice(attempts>=5?"Limite local de tentativas atingido. Solicite um novo código.":"Código inválido ou expirado. Verifique sua caixa de entrada.",true);
       return;
     }
-    // Validation of account and consent is independent of the OTP response.
-    try { await signedIn(); }
-    catch{
-      panel("loading");$("loadingText").textContent="Não foi possível confirmar o cliente ou a conta. Nenhuma autorização será concedida.";
-      await auth.signOut({scope:"local"}).catch(()=>{});
-    }
+    await enter();
   },"Não foi possível verificar o código.");
 });
 async function decide(approve){
