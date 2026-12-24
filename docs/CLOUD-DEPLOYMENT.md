@@ -1,6 +1,6 @@
 # Mission Control 2.0 — preparação da implantação pública
 
-**Preview de desenvolvimento. Nenhuma infraestrutura foi criada, nenhuma conta vinculada, nenhum dado real enviado.** O atualizador público permanece em 1.10.2. O relay Python privado anterior continua disponível para desenvolvimento e não deve ser exposto diretamente à internet.
+**Preview de desenvolvimento autogerenciado. Não há infraestrutura central fornecida, integração pública aprovada ou envio de dados reais.** O atualizador público permanece em 1.10.2. O relay Python privado anterior continua disponível para desenvolvimento e não deve ser exposto diretamente à internet.
 
 ## Componentes
 
@@ -34,25 +34,8 @@ O MCP `sync_office` apenas publica metadados de uma conversa que autorizou a fer
 * [OpenAI autenticação de plugins](https://developers.openai.com/plugins/build/auth)
 * [Cloudflare rate limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 
-## Worker por integração Git (ambiente de prévia)
+## Hospedagem autogerenciada
 
-O arquivo raiz `wrangler.toml` permite implantação automática do gateway sem
-nenhuma credencial versionada. Para o Worker dedicado `mission-control`, em
-Workers & Pages → Settings → Builds, configure a branch de produção
-`cloud-sync-preview`, diretório raiz `/`, comando de build vazio e comando
-de deploy `npx wrangler deploy`. Desative builds de preview de outras branches.
-A branch estável `main` e o atualizador Windows não devem ser alterados nesta fase.
-Use o token de deploy gerenciado pelo Cloudflare e não copie seu valor para Git.
+Cada instalação que usar a nuvem precisa do próprio Supabase e da própria hospedagem HTTPS. Não há Worker central, URL padrão funcional ou credenciais distribuídas. Use o [guia passo a passo de nuvem própria](NUVEM-PROPRIA.md). O deploy automático do repositório original foi removido: copie `cloud/worker/wrangler.example.toml` para `wrangler.toml` local, use um Worker da sua conta e mantenha segredos fora do Git. Se desejar CI, configure o seu próprio fork. O uso exclusivamente local independe dessas contas.
 
-A configuração raiz mantém as variáveis do painel (`keep_vars = true`), desativa
-observabilidade e URLs de preview, e define os dois bindings de rate limiting.
-Os valores de runtime devem ser definidos em Settings → Variables and Secrets,
-com `MC_GATEWAY_KEY` no tipo Secret. Não são variáveis de build. O gateway
-retorna 503 até que as configurações obrigatórias sejam válidas; esse retorno
-é esperado na primeira implantação. Não significa que OAuth esteja ativo.
-
-O teste SQL em Supabase gerenciado pode encontrar restrição a
-`SET LOCAL ROLE supabase_auth_admin` no SQL Editor. Nesse caso execute o teste
-de lógica do hook como proprietário em uma transação com rollback e confira
-independentemente as concessões ao papel. Ainda teste a emissão real de tokens
-e o isolamento pelo Auth/PostgREST antes da publicação pública.
+O teste SQL em Supabase gerenciado pode negar `SET LOCAL ROLE supabase_auth_admin`. Verifique os grants desse papel separadamente, teste a lógica em transação com rollback e valide a emissão real de tokens no Auth antes de considerar homologado.
