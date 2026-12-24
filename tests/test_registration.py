@@ -6,7 +6,7 @@ class RegistrationTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        root=pathlib.Path(self.temp.name)
+        root=pathlib.Path(self.temp.name).resolve()
         self.old=root/'old';self.old.mkdir()
         self.new=root/'new';self.new.mkdir()
         self.config=root/'claude_desktop_config.json'
