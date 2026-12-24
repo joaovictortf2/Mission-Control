@@ -10,7 +10,7 @@ STATE=ROOT/'window-state.json'
 AUTO_OPEN=ROOT/'auto-open.flag'
 BROWSER_PROFILE=ROOT/'browser-profile'
 IDLE_TIMEOUT=900
-WINDOW_VERSION='1.10.1'
+WINDOW_VERSION='1.10.2'
 def local_snapshot(_):
     return dict(server.snapshot(),discovery=dict(discovery.STATUS),workspace_history=discovery.workspace_history(),workspace_available=bool(discovery.executable()))
 

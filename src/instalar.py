@@ -117,8 +117,13 @@ def codex():
     executable=shutil.which('codex.exe') or shutil.which('codex.cmd') or shutil.which('codex')
     if not executable:raise ValueError('CLI Codex nao encontrado. Instale o CLI e tente novamente.')
     args=[str(BASE/'server.py'),'--platform','codex']
-    listing=subprocess.run([executable,'mcp','list','--json'],capture_output=True,text=True,check=True,timeout=30)
-    entries=json.loads(listing.stdout)
+    # Codex emits UTF-8 JSON; Windows may use CP1252 for text-mode pipes.
+    # Keep stdout/stderr as bytes and let json.loads decode the JSON encoding.
+    listing=subprocess.run([executable,'mcp','list','--json'],capture_output=True,check=True,timeout=30)
+    try:
+        entries=json.loads(listing.stdout or b'')
+    except (ValueError,TypeError) as exc:
+        raise ValueError('O Codex nao retornou uma lista MCP JSON valida. Execute codex mcp list --json para diagnosticar.') from exc
     if not isinstance(entries,list):raise ValueError('Formato da lista MCP do Codex desconhecido.')
     existing=next((x for x in entries if x.get('name')=='mission-control'),None)
     if existing:

@@ -37,6 +37,21 @@ class IndependentTests(unittest.TestCase):
             args=run.call_args_list[-1].args[0]
             self.assertEqual(args[:5],['codex.exe','mcp','add','mission-control','--'])
             self.assertEqual(args[-2:],['--platform','codex'])
+    def test_codex_registration_utf8_output_on_windows(self):
+        # UTF-8 for U+201D contains byte 0x9d, undefined in CP1252.
+        existing={'name':'outro-plugin','transport':{'command':'C:/Teste/\u201d.exe'}}
+        raw=json.dumps([existing],ensure_ascii=False).encode('utf-8')
+        self.assertIn(b'\x9d',raw)
+        with patch.object(instalar.shutil,'which',return_value='codex.exe'),patch.object(instalar.subprocess,'run',side_effect=[subprocess.CompletedProcess([],0,stdout=raw,stderr=b'\x9d'),subprocess.CompletedProcess([],0)]) as run,patch.dict(os.environ,{'CODEX_HOME':str(self.root)}):
+            instalar.codex()
+            self.assertNotIn('text',run.call_args_list[0].kwargs)
+            self.assertEqual(run.call_count,2)
+
+    def test_codex_invalid_json_does_not_change_config(self):
+        with patch.object(instalar.shutil,'which',return_value='codex.exe'),patch.object(instalar.subprocess,'run',return_value=subprocess.CompletedProcess([],0,stdout=b'not JSON')) as run:
+            with self.assertRaisesRegex(ValueError,'JSON valida'):instalar.codex()
+            self.assertEqual(run.call_count,1)
+
     def test_no_replace_existing_codex(self):
         with patch.object(instalar.shutil,'which',return_value='codex.exe'),patch.object(instalar.subprocess,'run',return_value=subprocess.CompletedProcess([],0,stdout=json.dumps([{'name':'mission-control','transport':{'command':'other'}}]))) as run:
             with self.assertRaises(ValueError):instalar.codex()

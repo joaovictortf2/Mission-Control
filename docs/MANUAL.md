@@ -1,13 +1,13 @@
 # Mission Control
 
-**Central independente de agentes | v1.10.1**
+**Central independente de agentes | v1.10.2**
 
 Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefas e decisões em uma única janela, sem precisar manter Claude ou ChatGPT aberto.
 
 ## Instalação rápida (Windows)
 
 1. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/).
-2. Baixe [Mission-Control-v1.10.1.zip](https://github.com/joaovictortf2/Mission-Control/raw/refs/heads/main/installers/Mission-Control-v1.10.1.zip) e extraia o BAT.
+2. Baixe [Mission-Control-v1.10.2.zip](https://github.com/joaovictortf2/Mission-Control/raw/refs/heads/main/installers/Mission-Control-v1.10.2.zip) e extraia o BAT.
 3. Feche o Mission Control anterior. Se for configurar Claude ou Codex, feche também as sessões dessas plataformas.
 4. Execute o BAT e confirme a extração. O banco existente na pasta de instalação não é substituído.
 5. Escolha se deseja instalar o componente opcional pywebview (requer internet e WebView2). Sem ele, a central abre em uma janela de aplicativo do Edge/Chrome sem abas.
@@ -15,7 +15,7 @@ Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefa
 7. Selecione apenas as integrações desejadas: Claude Desktop, Codex CLI local e/ou hooks do Claude Code.
 8. Abra pelo atalho **Mission Control** ou por `Abrir-Mission-Control.bat`. Não precisa abrir nenhuma IA.
 
-O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.10.1.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
+O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.10.2.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
 
 ## Plataformas
 

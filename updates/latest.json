@@ -15,9 +15,9 @@
     "setup_interativo.py",
     "updater.py"
   ],
-  "package": "Mission-Control-v1.10.1.zip",
+  "package": "Mission-Control-v1.10.2.zip",
   "schema": 1,
-  "sha256": "7b0b7509ec7205e22074825b8844ff7b8debe948310c563b8f5740e243ed033a",
-  "size": 216680,
-  "version": "1.10.1"
+  "sha256": "174a03c46ac9502b53de48dcb4212a7ba39361889dfc947accea1f0cbc137165",
+  "size": 216835,
+  "version": "1.10.2"
 }

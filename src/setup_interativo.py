@@ -102,7 +102,7 @@ def configure_native():
         print('Componente nativo indisponivel. A central usara a janela de aplicativo do navegador.')
 
 def main():
-    print('\nMISSION CONTROL v1.10.1 | Central independente')
+    print('\nMISSION CONTROL v1.10.2 | Central independente')
     print('Arquivos do programa: '+str(pathlib.Path(__file__).resolve().parent))
     print('A central funciona sem Claude ou Codex. Integracoes sao opcionais.')
     print('A base local e configuracoes anteriores sao preservadas.')

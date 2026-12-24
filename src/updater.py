@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 import zipfile
 
-VERSION='1.10.1'
+VERSION='1.10.2'
 ROOT=pathlib.Path(__file__).resolve().parent
 ORIGIN='https://raw.githubusercontent.com/joaovictortf2/Mission-Control/refs/heads/main/updates/'
 INVENTORY='mc-installed-files.json'

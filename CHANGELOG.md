@@ -2,6 +2,10 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## v1.10.2
+- Corrige leitura UTF-8 da lista MCP do Codex no Windows, evitando falha CP1252 durante registro.
+- Mensagem clara em caso de resposta JSON inválida, sem alterar configuração existente.
+
 ## v1.10.1
 - Identidade visual oficial no painel e nos ícones PNG/ICO do aplicativo e dos atalhos Windows.
 - Atualização dos atalhos existentes após a troca de versão, sem modificar a configuração de inicialização. Feche e reabra a janela para aplicar o ícone nativo.

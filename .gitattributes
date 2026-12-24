@@ -15,3 +15,4 @@ installers/Instalar-Mission-Control-v1.10.0.bat -text
 installers/Instalar-Mission-Control-v1.10.1.bat -text
 *.png -text
 *.ico -text
+installers/Instalar-Mission-Control-v1.10.2.bat -text
