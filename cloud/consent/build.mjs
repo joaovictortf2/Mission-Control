@@ -1,0 +1,21 @@
+import {readFile,writeFile,copyFile,mkdir,stat} from "node:fs/promises";
+import {validateConfig} from "./security.mjs";
+const fn=(path)=>new URL(path,import.meta.url);
+const json=async(path)=>JSON.parse((await readFile(fn(path),"utf8")).replace(/^\uFEFF/,""));
+const config=validateConfig(await json("./config.local.json"));
+const installed=await json("./node_modules/@supabase/supabase-js/package.json");
+if(installed.version!=="2.121.0")throw new Error("Versão inesperada do SDK Supabase.");
+const vendor=fn("./node_modules/@supabase/supabase-js/dist/umd/supabase.js");
+if(!(await stat(vendor)).isFile())throw new Error("Distribuição UMD não encontrada.");
+const connect=[config.supabaseUrl,config.gatewayOrigin].join(" ");
+const csp="default-src 'none'; script-src 'self'; style-src 'self'; connect-src "+connect+"; base-uri 'none'; form-action 'none'; object-src 'none'; img-src 'self'; frame-ancestors 'none'";
+await mkdir(fn("./dist/vendor"),{recursive:true});
+const html=(await readFile(fn("./index.html"),"utf8")).replace("{{CONNECT_SRC}}",connect);
+await writeFile(fn("./dist/index.html"),html);
+await Promise.all(["style.css","app.mjs","security.mjs"].map(p=>copyFile(fn("./"+p),fn("./dist/"+p))));
+await copyFile(vendor,fn("./dist/vendor/supabase.js"));
+// License must accompany distributed SDK. Fail if the package does not provide it.
+await copyFile(fn("./node_modules/@supabase/supabase-js/LICENSE"),fn("./dist/vendor/LICENSE"));
+await writeFile(fn("./dist/config.mjs"),"export default "+JSON.stringify(config,null,2)+";\n");
+await writeFile(fn("./dist/_headers"),"/*\n  Content-Security-Policy: "+csp+"\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: no-referrer\n  Cache-Control: no-store\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n");
+console.log("Build de consentimento em dist/; confira cabeçalhos HTTP e a configuração antes de publicar.");

@@ -17,6 +17,12 @@ Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefa
 
 O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.10.2.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
 
+## Nuvem própria (preview de desenvolvimento)
+
+A sincronização remota exige uma API HTTPS e um banco Supabase administrados pelo próprio usuário. Nenhuma infraestrutura central é fornecida. Configure seu ambiente com o [guia de nuvem própria](https://github.com/joaovictortf2/Mission-Control/blob/cloud-sync-preview/docs/NUVEM-PROPRIA.md). A versão estável ainda não inclui o fluxo completo. O uso local não exige hospedagem.
+
+No preview, abra **Configurações → Integrações**. Em **Infraestrutura**, acesse o manual; em **Conexão**, informe a origem HTTPS e a credencial de leitura, use **Testar conexão** sem salvar e depois **Conectar**. Em **Plataformas**, copie a URL MCP e autorize o conector no ChatGPT ou Claude. Os status refletem sincronização real, não instalação automática do conector. Desconectar remove a credencial local sem apagar registros anteriores.
+
 ## Plataformas
 
 ### Espaço de trabalho e conversas

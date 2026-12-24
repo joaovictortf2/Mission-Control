@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "mission-control-cloud": {
+      "type": "streamable-http",
+      "url": "https://mission-control.example.invalid/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://your-project.supabase.co/auth/v1/oauth/authorize",
+            "tokenUrl": "https://your-project.supabase.co/auth/v1/oauth/token",
+            "authorizationServerBase": "https://your-project.supabase.co/auth/v1",
+            "client": {
+              "mode": "provided",
+              "clientId": "REPLACE_WITH_REGISTERED_CHATGPT_CLIENT_ID",
+              "tokenEndpointAuthMethod": "none"
+            },
+            "baseScopes": ["openid"]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const html=fs.readFileSync(__dirname+'/../src/dashboard.html','utf8');
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+assert(html.includes('Importar somente metadados'));
+assert(html.includes('Histórico importado (sem conexão)'));
+const elements=new Map();
+const $=id=>{if(!elements.has(id))elements.set(id,{textContent:'',value:'',disabled:false,files:[]});return elements.get(id)};
+const calls=[];const file={size:500,name:'test.zip'};
+const ctx=vm.createContext({$,localToken:'synthetic-local-session',real:{},mode:'demo',data:{},workspacePage:'home',conversationId:'',projectId:'',platformId:'',refresh:async()=>{},fetch:async(url,options)=>{calls.push({url,options});return{ok:true,json:async()=>({ok:true,added:3,updated:1,existing:0,duplicates:0,ignored:0})}}});
+const chunk=script.slice(script.indexOf("$('historySubmit').onclick="),script.indexOf('function request(method,params={})'));
+vm.runInContext(chunk,ctx);
+(async()=>{
+ $('historyPlatform').value='chatgpt';
+ await $('historySubmit').onclick();assert.equal(calls.length,0);
+ $('historyFile').files=[{size:65*1024*1024}];await $('historySubmit').onclick();assert.equal(calls.length,0);
+ $('historyFile').files=[file];await $('historySubmit').onclick();
+ assert.equal(calls.length,1);const {url,options}=calls[0];
+ assert.equal(url,'/history-import/chatgpt');assert.equal(options.body,file);
+ assert.equal(options.headers.Authorization,'Bearer synthetic-local-session');
+ assert.equal(options.headers['Content-Type'],'application/octet-stream');
+ assert.equal($('historySubmit').disabled,false);assert.equal($('historyFile').value,'');
+ assert($('historyMessage').textContent.includes('3 novas'));assert.equal(ctx.mode,'real');
+ console.log('History UI: explicit local import, limits, scope, counts and cleanup passed.');
+})().catch(e=>{console.error(e);process.exitCode=1});

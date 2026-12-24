@@ -1,0 +1,28 @@
+// Test the inert wizard flow without opening a browser, accessing accounts or installing software.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const html = fs.readFileSync(path.join(__dirname,'../installers/msi/demo.html'),'utf8');
+const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+assert(!/\b(fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b/.test(js));
+const make = ()=>{const set=new Set();return {classList:{add:x=>set.add(x),remove:x=>set.delete(x),contains:x=>set.has(x),toggle:(x,on)=>on?set.add(x):set.delete(x)},style:{},attrs:{},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},querySelector(){return this.child||(this.child=make())}}};
+const nodes = new Map();
+const id = key=>{if(!nodes.has(key))nodes.set(key,make());return nodes.get(key)};
+const steps=Array.from({length:5},make),panels=Array.from({length:5},(_,i)=>id('panel'+i)),logs=Array.from({length:4},make);
+id('newPage').classList.add('hidden');
+let tick=null;
+vm.runInNewContext(js,{document:{getElementById:id,querySelectorAll:s=>({'.step':steps,'.panel':panels,'.log div':logs}[s])},setInterval:fn=>{tick=fn;return 1},clearInterval:()=>{tick=null}});
+assert(panels[0].classList.contains('active'));assert(id('prev').disabled);
+id('next').onclick();assert(panels[1].classList.contains('active'));
+id('prev').onclick();assert(panels[0].classList.contains('active'));
+id('next').onclick();id('next').onclick();assert(panels[2].classList.contains('active'));
+id('next').onclick();assert(panels[3].classList.contains('active'));assert(id('next').disabled);
+for(let i=0;i<20;i++)tick();
+assert(panels[4].classList.contains('active'));assert.equal(id('progressValue').textContent,'100%');assert(logs.every(l=>l.classList.contains('ok')));
+id('next').onclick();assert(id('app').classList.contains('visible'));
+id('newConversation').onclick();assert(!id('newPage').classList.contains('hidden'));
+id('showSample').onclick();assert(!id('sampleDashboard').classList.contains('hidden'));
+id('returnWizard').onclick();assert(!id('wizard').classList.contains('hidden'));
+id('reset').onclick();assert(panels[0].classList.contains('active'));assert.equal(id('barFill').style.width,'0%');
+console.log('MSI demo: onboarding, review, simulated progress, demo dashboard, reset: passed.');

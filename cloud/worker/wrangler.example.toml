@@ -1,0 +1,28 @@
+name = "mission-control-cloud-preview"
+main = "gateway.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+# Copy to wrangler.toml and replace placeholders; keep actual config local.
+# MC_GATEWAY_KEY must be set using wrangler secret put, never here.
+[vars]
+PUBLIC_ORIGIN = "https://mission-control.example.invalid"
+SUPABASE_URL = "https://your-project.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_REPLACE_ME"
+CONSENT_ORIGIN = "https://mission-control-consent.example.invalid"
+MCP_ORIGINS = '[]'
+OAUTH_CLIENTS = '{}'
+
+[[ratelimits]]
+name = "IP_LIMIT"
+namespace_id = "21001"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "CREDENTIAL_LIMIT"
+namespace_id = "21002"
+simple = { limit = 60, period = 60 }

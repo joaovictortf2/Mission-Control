@@ -106,6 +106,9 @@ def main():
     print('Arquivos do programa: '+str(pathlib.Path(__file__).resolve().parent))
     print('A central funciona sem Claude ou Codex. Integracoes sao opcionais.')
     print('A base local e configuracoes anteriores sao preservadas.')
+    print('Nuvem propria: para sincronizar, configure seu Supabase e sua hospedagem HTTPS.')
+    print('Guia: https://github.com/joaovictortf2/Mission-Control/blob/cloud-sync-preview/docs/NUVEM-PROPRIA.md')
+    print('Sem essa configuracao, o aplicativo permanece em modo local.')
     configure_native()
     if input('Criar atalhos Mission Control na area de trabalho e menu Iniciar? [S/n]: ').strip().lower() in ('','s','sim'):
         create_shortcut()

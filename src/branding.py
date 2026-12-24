@@ -1,6 +1,7 @@
 """Mission Control's own icon and Windows application identity."""
 import base64
 import ctypes
+import os
 import pathlib
 import sys
 import uuid
@@ -8,11 +9,46 @@ import uuid
 ROOT = pathlib.Path(__file__).resolve().parent
 PNG = ROOT / 'mission-control-icon.png'
 ICO = ROOT / 'mission-control.ico'
-APP_ID = 'MissionControl.Desktop'
+PREVIEW = False  # The isolated preview packager changes this constant in its copy.
+MSI_MANAGED = bool(getattr(sys, 'frozen', False)) and sys.platform == 'win32' and not PREVIEW
+APP_ID = 'MissionControl.Preview' if PREVIEW else 'MissionControl.Desktop'
+
+
+def data_directory(app_root=ROOT, *, managed=MSI_MANAGED, localappdata=None):
+    """Legacy/preview stays in place; standalone Windows data is never in App/.
+
+    Deliberately does not migrate or open existing databases automatically.
+    """
+    if not managed:
+        return pathlib.Path(app_root)
+    base = pathlib.Path(localappdata or os.environ.get('LOCALAPPDATA', ''))
+    if not base.is_absolute():
+        raise RuntimeError('LOCALAPPDATA indisponivel; nao foi possivel definir a pasta de dados.')
+    root = base / 'MissionControl'
+    data = root / 'Data'
+    for path in (root, data):
+        if path.is_symlink() or (path.exists() and (not path.is_dir() or getattr(path.lstat(), 'st_file_attributes', 0) & 0x400)):
+            raise RuntimeError('O diretorio de dados nao pode ser um link ou ponto de reanalise.')
+    return data
+
+
+DATA_ROOT = data_directory()
+
+
+def ensure_data_directory():
+    if MSI_MANAGED:
+        # Revalidate before creating. Existing BAT data is untouched.
+        root = data_directory(managed=True)
+        if root != DATA_ROOT:
+            raise RuntimeError('O diretorio de dados foi alterado.')
+        root.mkdir(parents=True, exist_ok=True)
+    return DATA_ROOT
 
 
 def dashboard_html():
     html = (ROOT / 'dashboard.html').read_text(encoding='utf-8')
+    if MSI_MANAGED:
+        html = html.replace('const MSI_INSTALL=false;', 'const MSI_INSTALL=true;')
     if not PNG.is_file():
         return html.replace('<!-- MC_ICON -->', '')
     data = PNG.read_bytes()

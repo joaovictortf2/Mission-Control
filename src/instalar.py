@@ -8,11 +8,12 @@ def read(path):
     data=json.loads(path.read_text(encoding='utf-8-sig'))
     if not isinstance(data,dict): raise ValueError('Configuração não é um objeto JSON.')
     return data
+def backup(path):
+    target=path.with_name(path.name+'.'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.bak')
+    shutil.copy2(path,target); print('Backup:',target)
 def write(path,data):
     path.parent.mkdir(parents=True,exist_ok=True)
-    if path.exists():
-        backup=path.with_name(path.name+'.'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.bak')
-        shutil.copy2(path,backup); print('Backup:',backup)
+    if path.exists():backup(path)
     temp=path.with_name(path.name+'.mission-control.tmp')
     temp.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     os.replace(temp,path);print('Configurado:',path)

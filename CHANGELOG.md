@@ -2,6 +2,16 @@
 
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
+## 2.0 — preview de desenvolvimento (não publicado como atualização estável)
+- Ponte experimental para ingestão de estados de conversas autorizadas na nuvem.
+- Assistente de integrações para nuvem própria: infraestrutura, teste HTTPS de leitura sem persistência, conexão explícita, URL MCP copiável, status de sincronização e desconexão sem apagar dados locais.
+- Autorização de leitura e escrita separada por credencial, sem senhas de contas.
+- Cliente desktop opt-in; o serviço remoto e a autenticação OAuth de produção
+  exigem configuração e validação separadas.
+- Importação local em lote de catálogos ZIP/JSON do ChatGPT e Claude (formato Claude experimental), sem persistir mensagens; títulos e identificadores derivados não são publicados por MCP.
+- Gateway HTTPS com verificação de tokens OAuth, allowlist de clientes, recurso assinado, limites de requisições e credenciais de leitura separadas.
+- Migração Supabase PostgreSQL com RLS, cotas, revogação e testes SQL; portal de consentimento e modelo de manifesto OAuth. A implantação, os testes SQL reais e a revisão pública permanecem pendentes.
+
 ## v1.10.2
 - Corrige leitura UTF-8 da lista MCP do Codex no Windows, evitando falha CP1252 durante registro.
 - Mensagem clara em caso de resposta JSON inválida, sem alterar configuração existente.
