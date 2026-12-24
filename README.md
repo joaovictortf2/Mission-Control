@@ -13,6 +13,9 @@ Na tela inicial, crie uma conversa do Codex local ou abra um escritório existen
 Este ramo experimental prepara a ponte HTTPS entre conversas autorizadas
 e o desktop. O serviço remoto e o plugin precisam de configuração separada.
 A versão estável 1.10.2 e o manifesto de atualização continuam inalterados.
+**Nuvem própria:** cada operador deve criar seu banco Supabase e sua hospedagem HTTPS; nenhuma infraestrutura central é fornecida. O desktop local continua funcionando sem nuvem.
+Siga o [passo a passo de configuração](docs/NUVEM-PROPRIA.md).
+
 O preview não recebe dados de todas as conversas da conta, não acessa
 históricos privados e não está disponível como plugin público aprovado.
 O catálogo de histórico pode ser importado em lote a partir de uma exportação oficial
