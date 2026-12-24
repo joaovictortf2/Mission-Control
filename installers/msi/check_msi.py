@@ -165,6 +165,47 @@ def mcp(*calls):
     return [json.loads(x) for x in result.stdout.splitlines()]
 
 
+def action(info, name, **arguments):
+    status, body = request(info, '/api', body=json.dumps({'name': name, 'arguments': arguments}).encode())
+    return json.loads(body)['structuredContent'] if status == 200 else {'items': [], 'error': status}
+
+
+def connections(info):
+    """Configuracao ficticia do Claude e Codex CLI verdadeiro, sem conta."""
+    print('\n== Conectar Claude e Codex')
+    state_of = lambda result: {x['target']: x['state'] for x in result['items']}
+    claude = Path(os.environ['APPDATA']) / 'Claude' / 'claude_desktop_config.json'
+    claude.parent.mkdir()
+    before = {'mcpServers': {'outro': {'command': 'x'}, 'mission-control': {'command': 'python', 'args': [str(OLD / 'server.py')]}}}
+    claude.write_text(json.dumps(before), encoding='utf-8')
+    found = action(info, 'integracoes_status')
+    print('     ', state_of(found), flush=True)
+    ok(state_of(found) == {'claude_desktop': 'antigo', 'codex': 'desconectado', 'claude_hooks': 'desconectado', 'codex_hooks': 'desconectado'},
+       'reconhece o registro da versao antiga e o Codex instalado')
+    ok(action(info, 'integracao_conectar', target='codex').get('error') == 400, 'recusa conectar sem confirmacao')
+    for x in found['items']:
+        result = action(info, 'integracao_conectar', target=x['target'], path=x.get('path'), confirmed=True)
+        ok(state_of(result).get(x['target']) == 'conectado', f"conecta {x['target']}")
+    servers = json.loads(claude.read_text(encoding='utf-8'))['mcpServers']
+    ok(servers['outro'] == {'command': 'x'} and len(list(claude.parent.glob('*.bak'))) == 1, 'mantem outro MCP e cria backup')
+    entry = servers['mission-control']
+    hello = subprocess.run([entry['command'], *entry['args']], input='{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n', capture_output=True, text=True, encoding='utf-8', timeout=60)
+    ok('registrar_agente' in hello.stdout, 'comando registrado no Claude responde')
+    settings = json.loads((Path.home() / '.claude' / 'settings.json').read_text(encoding='utf-8'))
+    hook = settings['hooks']['SubagentStart'][0]['hooks'][0]
+    event = {'hook_event_name': 'SubagentStart', 'session_id': 's3', 'agent_id': 'ag', 'agent_type': 'revisor', 'cwd': 'projeto-hook'}
+    subprocess.run([hook['command'], *hook['args']], input=json.dumps(event), text=True, encoding='utf-8', timeout=30, check=True)
+    ok('projeto-hook' in progress(info), 'subagente do Claude Code aparece no painel')
+    codex = json.loads((Path.home() / '.codex' / 'hooks.json').read_text(encoding='utf-8'))
+    command = codex['hooks']['SessionStart'][0]['hooks'][0]['commandWindows']
+    event = {'hook_event_name': 'SessionStart', 'session_id': 's4', 'cwd': 'projeto-codex'}
+    subprocess.run(['powershell.exe', '-NoProfile', '-Command', '$input | ' + command], input=json.dumps(event), text=True, encoding='utf-8', timeout=30, check=True)
+    ok('projeto-codex' in progress(info), 'sessao do Codex aparece no painel')
+    for x in found['items']:
+        result = action(info, 'integracao_desconectar', target=x['target'], path=x.get('path'), confirmed=True)
+        ok(state_of(result).get(x['target']) == 'desconectado', f"desconecta {x['target']}")
+
+
 def main():
     if os.environ.get('MC_MAQUINA_DESCARTAVEL') != '1':
         raise SystemExit('Este teste so roda em maquina descartavel.')
@@ -203,6 +244,7 @@ def main():
                    'agents': [{'id': 'b', 'name': 'Revisão', 'status': 'working', 'activity': 'Teste do MCP'}]}))
     ok(len(replies) == 2 and all('result' in r for r in replies), 'inicia e registra um agente')
     ok('projeto-novo' in progress(info), 'registro do MCP aparece no painel')
+    connections(info)
     stop()
 
     print('\n== Reparo')

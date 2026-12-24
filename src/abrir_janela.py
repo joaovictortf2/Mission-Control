@@ -7,6 +7,7 @@ import branding
 import updater
 import cloud_sync
 import history_import
+import integracoes
 ROOT=pathlib.Path(__file__).resolve().parent
 DATA_ROOT=branding.DATA_ROOT
 STATE=DATA_ROOT/'window-state.json'
@@ -40,6 +41,9 @@ def dispatch_task(args):
     return result
 
 ALLOWED={
+    'integracoes_status':integracoes.status,
+    'integracao_conectar':lambda args:integracoes.change(args,True,claude_processes),
+    'integracao_desconectar':lambda args:integracoes.change(args,False,claude_processes),
     'cloud_status':cloud_sync.status,
     'cloud_test':cloud_sync.test_connection,
     'cloud_configure':cloud_sync.configure,
