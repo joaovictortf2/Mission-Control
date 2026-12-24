@@ -38,6 +38,7 @@ def dispatch_task(args):
 
 ALLOWED={
     'cloud_status':cloud_sync.status,
+    'cloud_test':cloud_sync.test_connection,
     'cloud_configure':cloud_sync.configure,
     'cloud_poll':cloud_sync.poll,
     'cloud_disconnect':cloud_sync.disconnect,
