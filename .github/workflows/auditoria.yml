@@ -20,18 +20,18 @@ jobs:
           npm install --global @openai/codex@0.180.0
           dotnet tool install --global wix --version 5.0.2
           wix extension add --global WixToolset.UI.wixext/5.0.2
-      - run: python installers/msi/build_msi.py 2.0.1 2.0.2
+      - run: python installers/msi/build_msi.py 2.0.2 2.0.3
       - name: Ciclo completo
         env: {MC_MAQUINA_DESCARTAVEL: '1', PYTHONUTF8: '1'}
-        run: python installers/msi/check_msi.py 2.0.1 2.0.2
+        run: python installers/msi/check_msi.py 2.0.2 2.0.3
       - name: Defender
         run: |
           $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
           & $mp -SignatureUpdate | Select-Object -Last 1
-          & $mp -Scan -ScanType 3 -DisableRemediation -File (Resolve-Path dist/msi/MissionControl-2.0.1-teste.msi)
+          & $mp -Scan -ScanType 3 -DisableRemediation -File (Resolve-Path dist/msi/MissionControl-2.0.2-teste.msi)
           if ($LASTEXITCODE) { exit 1 }
       - name: Rascunho privado
         env: {GH_TOKEN: '${{ github.token }}'}
         run: |
-          (Get-FileHash dist/msi/MissionControl-2.0.1-teste.msi).Hash
-          gh release create teste-local-2.0.1 dist/msi/MissionControl-2.0.1-teste.msi --repo $env:GITHUB_REPOSITORY --draft --prerelease --title 'Teste local 2.0.1 (nao publicar)' --notes 'Rascunho para teste do dono. Pode ser apagado.'
+          (Get-FileHash dist/msi/MissionControl-2.0.2-teste.msi).Hash
+          gh release create teste-local-2.0.2 dist/msi/MissionControl-2.0.2-teste.msi --repo $env:GITHUB_REPOSITORY --draft --prerelease --title 'Teste local 2.0.2 (nao publicar)' --notes 'Rascunho para teste do dono. Pode ser apagado.'
