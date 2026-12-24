@@ -8,9 +8,10 @@ import updater
 import cloud_sync
 import history_import
 ROOT=pathlib.Path(__file__).resolve().parent
-STATE=ROOT/'window-state.json'
-AUTO_OPEN=ROOT/'auto-open.flag'
-BROWSER_PROFILE=ROOT/'browser-profile'
+DATA_ROOT=branding.DATA_ROOT
+STATE=DATA_ROOT/'window-state.json'
+AUTO_OPEN=DATA_ROOT/'auto-open.flag'
+BROWSER_PROFILE=DATA_ROOT/'browser-profile'
 IDLE_TIMEOUT=900
 WINDOW_VERSION='1.10.2'
 HISTORY_IMPORT_LOCK=threading.Lock()
@@ -58,6 +59,10 @@ ALLOWED={
 
 PREVIEW_BLOCKED={'consultar_atualizacao','verificar_atualizacao','configurar_atualizacao','instalar_atualizacao',
                  'enviar_instrucao_workspace','solicitar_execucao_tarefa'}
+MSI_BLOCKED={'consultar_atualizacao','verificar_atualizacao','configurar_atualizacao','instalar_atualizacao'}
+
+def self_command(*args):
+    return [sys.executable, *args] if getattr(sys,'frozen',False) else [sys.executable,str(pathlib.Path(__file__).resolve()),*args]
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*_):pass
@@ -104,6 +109,7 @@ class Handler(BaseHTTPRequestHandler):
             args=data.get('arguments',{})
             if (name not in ALLOWED and name!='instalar_atualizacao') or not isinstance(args,dict):raise ValueError('Acao nao permitida.')
             if branding.PREVIEW and name in PREVIEW_BLOCKED:raise ValueError('Recurso desativado na previa isolada.')
+            if branding.MSI_MANAGED and name in MSI_BLOCKED:raise ValueError('Instalacao MSI: atualizador legado desativado.')
             self.server.last_dashboard=time.monotonic()
             if name=='instalar_atualizacao':
                 with self.server.update_lock:
@@ -174,6 +180,8 @@ def load_state():
     return None
 
 def serve(resume=False):
+    if branding.MSI_MANAGED and resume:raise ValueError('A retomada do atualizador legado nao e permitida no MSI.')
+    branding.ensure_data_directory()
     if not resume and load_state():return
     if not branding.PREVIEW and sys.platform=='win32' and updater.installed(ROOT) and branding.ICO.is_file():
         # Refresh only existing shortcuts targeting this installation, including after an update.
@@ -189,7 +197,7 @@ def serve(resume=False):
     http.last_access=time.monotonic()
     http.last_dashboard=-1e9
     state={'port':http.server_port,'token':http.token,'pid':os.getpid()}
-    temp=ROOT/f'.window-state-{os.getpid()}.tmp'
+    temp=DATA_ROOT/f'.window-state-{os.getpid()}.tmp'
     temp.write_text(json.dumps(state),encoding='utf8')
     os.replace(temp,STATE)
     stop_discovery=threading.Event()
@@ -210,7 +218,7 @@ def open_app(url):
     # Native desktop window when the optional WebView2 wrapper is installed.
     import importlib.util
     if not branding.PREVIEW and sys.platform=='win32' and importlib.util.find_spec('webview'):
-        subprocess.Popen([sys.executable,str(pathlib.Path(__file__).resolve()),'--native-window',url],creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        subprocess.Popen(self_command('--native-window',url),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         return
     open_browser_app(url)
 
@@ -241,8 +249,9 @@ def open_browser_app(url):
     if not webbrowser.open(url):raise RuntimeError('Nenhum navegador disponivel para abrir a central.')
 
 def launch(automatic=False):
+    branding.ensure_data_directory()
     state=load_state()
-    if not state and (ROOT/updater.MARKER).exists():
+    if not branding.MSI_MANAGED and not state and (ROOT/updater.MARKER).exists():
         for _ in range(100):
             time.sleep(.5);state=load_state()
             if state:break
@@ -250,7 +259,7 @@ def launch(automatic=False):
     if automatic and state and state.get('dashboard_active'):return
     if not state:
         flags=getattr(subprocess,'CREATE_NO_WINDOW',0)
-        subprocess.Popen([sys.executable,str(pathlib.Path(__file__).resolve()),'--serve'],creationflags=flags,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        subprocess.Popen(self_command('--serve'),creationflags=flags,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         for i in range(35):
             time.sleep(.15)
             state=load_state()
@@ -270,7 +279,7 @@ def should_open(previous,current):
     return bool(current) and not bool(previous & current)
 
 def watch_claude():
-    if branding.PREVIEW or sys.platform!='win32':return
+    if branding.PREVIEW or branding.MSI_MANAGED or sys.platform!='win32':return
     # One watcher per installation and Windows session; no administrator required.
     kernel=ctypes.WinDLL('kernel32',use_last_error=True)
     kernel.CreateMutexW.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_wchar_p]

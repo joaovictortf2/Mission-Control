@@ -6,7 +6,7 @@ O incidente do Defender na tentativa de baixar a prévia 2.0.0 continua em inves
 ## Arquitetura planejada
 
 - Instalador Windows Installer nativo, com interface padrão WiX, ícone, atalhos por usuário, entrada em Aplicativos instalados e atualização MSI com rollback. `installers/msi/MissionControl.wxs` é um **rascunho declarativo**, não um pacote compilado.
-- Separar os arquivos gerenciados pelo MSI (`%LOCALAPPDATA%\MissionControl\App`) dos projetos, SQLite, preferências e credenciais. O aplicativo deverá usar uma pasta de dados distinta; o MSI não deve registrar, substituir nem apagar dados de usuário. A implementação e a migração dessa separação ainda são pendentes.
+- Separar os arquivos gerenciados pelo MSI (`%LOCALAPPDATA%\MissionControl\App`) dos projetos, SQLite, preferências e credenciais (`%LOCALAPPDATA%\MissionControl\Data`). O caminho dos dados e a proteção do atualizador legado já foram implementados no código-fonte do futuro runtime standalone; a migração de dados existentes com autorização e backup ainda está pendente.
 - Nenhum BAT autoextrator, custom action executável, instalação automática de dependências, alteração de política de scripts, execução como administrador, hooks ou ativação automática da integração no MSI. A integração, quando autorizada, será configurada no próprio aplicativo.
 - O modelo de distribuição prevê um executável standalone auditado, com dependências identificadas e licenciadas. Esse executável ainda não existe; o código do aplicativo não foi reempacotado durante a investigação.
 - A versão estável e seu atualizador não são modificados neste trabalho. A migração futura deve impedir que o atualizador legado sobrescreva a instalação MSI.
@@ -28,6 +28,12 @@ O alvo `installers/msi/fixture.py` cria exclusivamente um MSI de laboratório co
 | Antivírus, assinatura Authenticode, revisão oficial Microsoft | Pendentes |
 
 Os dois testes de código (`python -m unittest discover -s tests -p test_msi_fixture.py -v`) passaram. Nenhum instalador de aplicativo foi gerado, executado, publicado ou disponibilizado ao usuário. A pasta de teste tinha apenas o arquivo sentinela após a tentativa bloqueada. Não fizemos nenhuma alteração de segurança para permitir a instalação.
+
+## Prévia visual e evolução do runtime
+
+`installers/msi/demo.html` é uma demonstração offline e interativa do fluxo planejado: boas-vindas, locais, revisão, progresso simulado, conclusão e dashboard de exemplo. Não executa comandos, não acessa a rede e não instala o aplicativo. A aparência do instalador WiX real ainda necessita de implementação e validação visual; a demonstração não é uma imagem de um MSI compilado.
+
+Testes adicionais: 4 testes de caminhos e bloqueio do atualizador, 3 de identidade visual, 11 do atualizador legado e 5 do servidor passaram. O fluxo da demonstração e as verificações JS da nuvem/atualizador passaram. Dois dos oito testes de protocolo de nuvem foram interrompidos pelo ambiente com WinError 10053 durante conexões loopback; não foram contabilizados como aprovados. A instalação completa continua sem validação. A amostra foi encaminhada ao usuário para submissão à Microsoft, mas não há parecer oficial registrado neste documento.
 
 ## Portões obrigatórios antes de publicar uma versão MSI
 

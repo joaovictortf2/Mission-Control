@@ -14,8 +14,9 @@ import urllib.parse
 import urllib.request
 
 import server
+import branding
 
-ROOT = pathlib.Path(__file__).resolve().parent
+ROOT = branding.DATA_ROOT
 SETTINGS = ROOT / 'cloud-connection.json'
 MAX_BYTES = 1024 * 1024
 INTERVAL = 30
@@ -88,6 +89,7 @@ def _save(origin, token):
     if os.name != 'nt':
         _MEMORY = (origin, token)
         return
+    branding.ensure_data_directory()
     obj = {'origin':origin, 'protected_token':base64.b64encode(_dpapi(token.encode('ascii'))).decode('ascii')}
     temp = SETTINGS.with_name(SETTINGS.name + '.tmp')
     try:

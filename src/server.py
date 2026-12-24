@@ -3,7 +3,7 @@ import sys, json, sqlite3, os, time, pathlib, datetime, uuid, hashlib, re
 import branding
 import history_import
 from contextlib import contextmanager
-ROOT = pathlib.Path(__file__).resolve().parent
+ROOT = branding.DATA_ROOT
 DB = ROOT / 'mission-control.sqlite3'
 URI = 'ui://mission-control/dashboard.html'
 MIME = 'text/html;profile=mcp-app'
@@ -12,6 +12,7 @@ PLATFORMS = ('claude','codex','chatgpt','manual')
 
 @contextmanager
 def connect():
+    branding.ensure_data_directory()
     c = sqlite3.connect(DB, timeout=12)
     c.row_factory = sqlite3.Row
     c.execute('PRAGMA busy_timeout=12000')

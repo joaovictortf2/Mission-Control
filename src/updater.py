@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+import branding
 
 VERSION='1.10.2'
 ROOT=pathlib.Path(__file__).resolve().parent
@@ -88,6 +89,7 @@ def write_json(path,value):atomic_write(path,json.dumps(value,ensure_ascii=False
 
 
 def installed(root=ROOT):
+    if branding.MSI_MANAGED:return False
     base=os.environ.get('LOCALAPPDATA')
     return bool(base and root.resolve()==(pathlib.Path(base)/'MissionControlClaude').resolve() and (root/INVENTORY).is_file() and not reparse(root))
 
@@ -145,6 +147,7 @@ def status(root=ROOT):
 
 
 def check(root=ROOT):
+    if branding.MSI_MANAGED:raise ValueError('Atualizador legado desativado na instalacao MSI.')
     info=status(root);m=get_manifest()
     return dict(info,latest=m['version'],available=version_key(m['version'])>version_key(VERSION))
 
