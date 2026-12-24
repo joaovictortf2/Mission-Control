@@ -33,10 +33,11 @@ jobs:
           MC_MAQUINA_DESCARTAVEL: '1'
           PYTHONUTF8: '1'
         run: python installers/msi/check_msi.py 2.0.0 2.0.1
-      - name: Regras do Windows Installer (informativo)
+      # ICE38, ICE64 e ICE91 tratam de perfil movel e de instalacao para varios
+      # usuarios. Aqui a pasta e local, por usuario, e a remocao e testada acima.
+      - name: Regras do Windows Installer
         if: success() || failure()
-        continue-on-error: true
-        run: wix msi validate dist/msi/MissionControl-2.0.0-teste.msi
+        run: wix msi validate -sice ICE38 -sice ICE64 -sice ICE91 dist/msi/MissionControl-2.0.0-teste.msi
       - name: Microsoft Defender
         if: success() || failure()
         shell: pwsh

@@ -13,7 +13,6 @@ import sys
 import time
 import urllib.error
 import urllib.request
-import winreg
 from contextlib import closing
 from pathlib import Path
 
@@ -24,6 +23,7 @@ APP = LOCAL / 'MissionControl' / 'App'
 DATA = LOCAL / 'MissionControl' / 'Data'
 OLD = LOCAL / 'MissionControlClaude'
 DB = 'mission-control.sqlite3'
+UPGRADE_CODE = '{AF8AB65B-5B01-4F78-B05E-7141BBF0D4F6}'
 SHOTS = OUT / 'telas'
 user32 = ctypes.WinDLL('user32', use_last_error=True)
 user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
@@ -46,15 +46,19 @@ def msi(*args, expect=(0,)):
 
 
 def registered():
-    found = []
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Uninstall') as key:
-        for i in range(winreg.QueryInfoKey(key)[0]):
-            with winreg.OpenKey(key, winreg.EnumKey(key, i)) as entry:
-                try:
-                    if winreg.QueryValueEx(entry, 'DisplayName')[0] == 'Mission Control':
-                        found.append(winreg.QueryValueEx(entry, 'DisplayVersion')[0])
-                except FileNotFoundError:
-                    pass
+    """Versoes instaladas para este usuario, segundo o proprio Windows Installer."""
+    lib = ctypes.WinDLL('msi.dll')
+    found, index = [], 0
+    code = ctypes.create_unicode_buffer(39)
+    while lib.MsiEnumRelatedProductsW(UPGRADE_CODE, 0, index, code) == 0:
+        values = {}
+        for name in ('VersionString', 'AssignmentType', 'InstalledProductName'):
+            text, size = ctypes.create_unicode_buffer(200), ctypes.c_uint(200)
+            lib.MsiGetProductInfoW(code, name, text, ctypes.byref(size))
+            values[name] = text.value
+        ok(values['AssignmentType'] == '0' and values['InstalledProductName'] == 'Mission Control', f'instalado so para o usuario {values}')
+        found.append(values['VersionString'])
+        index += 1
     return found
 
 
@@ -150,7 +154,7 @@ def main():
     msi('/i', first)
     ok((APP / 'MissionControl.exe').is_file() and (APP / 'MissionControlMCP.exe').is_file(), 'programas instalados')
     ok(not DATA.exists(), 'instalador nao cria nem toca em dados')
-    ok(registered() == [sys.argv[1]], f'aparece uma vez em Aplicativos instalados {registered()}')
+    ok(registered() == [sys.argv[1]], f'registrado uma vez no Windows {registered()}')
     links = shortcuts()
     ok(len(links) == 2 and all(x.is_file() for x in links), 'atalhos na area de trabalho e no menu Iniciar')
     installed = {p.relative_to(APP).as_posix() for p in APP.rglob('*') if p.is_file()}
