@@ -44,6 +44,20 @@ async function run(fn,failure) {
   try { await fn(); } catch { notice(failure,true); }
   finally {busy=false;setButtons();}
 }
+async function copyText(text){
+  try{await navigator.clipboard.writeText(text);return true;}catch{}
+  // Blocked or unavailable clipboard API: classic copy from a temporary field, still inside the click.
+  const field=document.createElement("textarea");field.value=text;field.readOnly=true;field.style.position="fixed";field.style.opacity="0";
+  document.body.append(field);field.select();
+  let done=false;try{done=document.execCommand("copy");}catch{}
+  field.remove();return done;
+}
+async function copyFrom(button,text,field){
+  const label=button.dataset.label??=button.textContent;
+  if(await copyText(text)){button.textContent="Copiado ✓";setTimeout(()=>{button.textContent=label;},2500);return true;}
+  field.focus();field.select();button.textContent="Use Ctrl+C";setTimeout(()=>{button.textContent=label;},6000);
+  return false;
+}
 async function signedIn(){
   const r=await auth.getUser();
   assert(!r.error && r.data?.user?.id && r.data.user.email);
@@ -174,7 +188,7 @@ $("createInvite").addEventListener("click",()=>run(async()=>{
   $("inviteLink").value=location.origin+location.pathname+"#convite="+inviteCode(r.invite);$("newInvite").hidden=false;
   await showAdmin();notice("Link criado. Copie e envie.");
 },"Não foi possível criar o convite."));
-$("copyInvite").addEventListener("click",()=>run(async()=>{await navigator.clipboard.writeText($("inviteLink").value);notice("Link copiado.");},"Não foi possível copiar. Selecione o link manualmente."));
+$("copyInvite").addEventListener("click",()=>run(async()=>{assert($("inviteLink").value);if(await copyFrom($("copyInvite"),$("inviteLink").value,$("inviteLink")))notice("Link copiado.");else notice("O navegador bloqueou a cópia. O link está selecionado: use Ctrl+C.",true);},"Não foi possível copiar. Selecione o link manualmente."));
 $("leave").addEventListener("click",()=>{
   if(busy)return;
   if(!confirmLeave){confirmLeave=true;$("leave").textContent="Confirmar exclusão";return;}
@@ -243,7 +257,8 @@ $("reveal").addEventListener("click",()=>{
 });
 $("copyToken").addEventListener("click",()=>run(async()=>{
   assert(receipt);const token=receipt.token;
-  await navigator.clipboard.writeText(token);notice("Copiado. Cole o token no Mission Control. Substitua o conteúdo da área de transferência depois.");
+  if(!await copyFrom($("copyToken"),token,$("readerToken"))){$("readerToken").type="text";$("readerToken").select();notice("O navegador bloqueou a cópia. A credencial está selecionada: use Ctrl+C.",true);return;}
+  notice("Copiado. Cole o token no Mission Control. Substitua o conteúdo da área de transferência depois.");
 },"Não foi possível copiar. Use Mostrar e selecione a credencial manualmente."));
 $("clearToken").addEventListener("click",()=>{if(busy)return;clearSensitive();notice("Token ocultado. A credencial continua válida até ser revogada ou expirar.");});
 $("revokeForm").addEventListener("submit",e=>{

@@ -710,13 +710,16 @@ function cloudInputs(){return {origin:$('cloudOrigin').value.trim(),reader_token
 $('cloudTest').onclick=()=>cloudAction('cloud_test',cloudInputs());
 $('cloudSave').onclick=()=>{if(cloudBusy)return;const args=cloudInputs();$('cloudToken').value='';cloudAction('cloud_configure',args)};
 for(const id of ['cloudOrigin','cloudToken'])$(id).onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing&&!cloudBusy){event.preventDefault();$('cloudSave').click();}};
-async function cloudCopy(id,done){
+async function cloudCopy(id,done,buttonId){
  if(!cloudState?.enabled||!$(id).value)return;
- try{await navigator.clipboard.writeText($(id).value);$('cloudPlatformMessage').textContent=done}
- catch{$(id).focus();$(id).select();$('cloudPlatformMessage').textContent='Copie o texto selecionado.'}
+ const button=$(buttonId);let ok=false;
+ try{await navigator.clipboard.writeText($(id).value);ok=true}
+ catch{$(id).focus();$(id).select();try{ok=document.execCommand('copy')}catch{}}
+ $('cloudPlatformMessage').textContent=ok?done:'Copie o texto selecionado com Ctrl+C.';
+ button.textContent=ok?'Copiado ✓':'Use Ctrl+C';setTimeout(()=>{button.textContent='Copiar'},2500);
 }
-$('cloudCopyMcp').onclick=()=>cloudCopy('cloudMcpEndpoint','Endereço copiado.');
-$('cloudCopyClient').onclick=()=>cloudCopy('cloudClientId','Client ID copiado.');
+$('cloudCopyMcp').onclick=()=>cloudCopy('cloudMcpEndpoint','Endereço copiado.','cloudCopyMcp');
+$('cloudCopyClient').onclick=()=>cloudCopy('cloudClientId','Client ID copiado.','cloudCopyClient');
 $('updateButton').onclick=()=>{if(!$('updateDialog').open)$('updateDialog').showModal();if(!updateInfo)checkUpdates();};
 $('updateClose').onclick=()=>{if(!updateInstalling)$('updateDialog').close()};$('updateDialog').addEventListener('cancel',event=>{if(updateInstalling)event.preventDefault()});
 $('updateCheck').onclick=()=>checkUpdates();$('updateInstall').onclick=()=>beginUpdate();$('updateDownload').onclick=()=>{const url=updateInfo?.url||'';if(url.startsWith('https://github.com/joaovictortf2/Mission-Control/releases/'))window.open(url,'_blank','noopener');};
