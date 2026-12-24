@@ -23,14 +23,14 @@ class UpdaterIntegration(unittest.TestCase):
         folder=pathlib.Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory(prefix='mc-updater-integration-') as temp:
             base=pathlib.Path(temp);root=base/'MissionControlClaude';root.mkdir()
-            package=folder/'updates'/f'Mission-Control-v{updater.VERSION}.zip'
+            previous_version='1.10.0'
+            package=folder/'updates'/f'Mission-Control-v{previous_version}.zip'
             with zipfile.ZipFile(package) as z:old={n:z.read(n) for n in z.namelist()}
             old['obsolete.py']=b'# old managed file\n'
-            old[updater.INVENTORY]=json.dumps({'version':updater.VERSION,'files':sorted(old)}).encode()
+            old[updater.INVENTORY]=json.dumps({'version':previous_version,'files':sorted(old)}).encode()
             for n,b in old.items():(root/n).write_bytes(b)
-            next_version='.'.join([*updater.VERSION.split('.')[:2],str(int(updater.VERSION.split('.')[2])+1)])
-            new={n:b.replace(updater.VERSION.encode(),next_version.encode()) for n,b in old.items() if n!='obsolete.py'}
-            new['new_module.py']=b'# new managed file\n'
+            next_version=updater.VERSION
+            with zipfile.ZipFile(folder/'updates'/f'Mission-Control-v{next_version}.zip') as z:new={n:z.read(n) for n in z.namelist()}
             new[updater.INVENTORY]=json.dumps({'version':next_version,'files':sorted(new)}).encode()
             stream=io.BytesIO()
             with zipfile.ZipFile(stream,'w',compression=zipfile.ZIP_DEFLATED) as z:
@@ -68,7 +68,7 @@ class UpdaterIntegration(unittest.TestCase):
                 else:self.fail('worker did not confirm success')
                 with urllib.request.urlopen(urllib.request.Request(url+'/health',headers=headers),timeout=5) as response:
                     self.assertEqual(json.load(response)['version'],next_version)
-                self.assertFalse((root/'obsolete.py').exists());self.assertTrue((root/'new_module.py').exists())
+                self.assertFalse((root/'obsolete.py').exists());self.assertTrue((root/'mission-control.ico').exists());self.assertTrue((root/'mission-control-icon.png').exists())
                 self.assertTrue((root/updater.BACKUP/'obsolete.py').exists())
                 self.assertEqual((root/'personal.json').read_text(),'keep me')
                 with sqlite3.connect(root/'mission-control.sqlite3') as c:self.assertEqual(c.execute('SELECT value FROM sentinel').fetchone()[0],'preserve me')

@@ -77,9 +77,9 @@ def refresh_shortcut_icons():
     """Refresh existing own shortcuts without changing startup preferences."""
     if sys.platform!='win32' or not branding.ICO.is_file():return
     env=dict(os.environ,MC_ICON=str(branding.ICO),MC_SCRIPT=str(pathlib.Path(__file__).resolve().parent/'abrir_janela.py'))
-    script="$w=New-Object -ComObject WScript.Shell; foreach ($entry in @(@('Desktop','Mission Control.lnk'),@('Programs','Mission Control.lnk'),@('Startup','Mission Control - Inicializar.lnk'),@('Startup','Mission Control - Auto abrir.lnk'))) { $d=$w.SpecialFolders.Item($entry[0]); if(-not $d){continue}; $p=Join-Path $d $entry[1]; if(Test-Path -LiteralPath $p){$s=$w.CreateShortcut($p); if($s.Arguments.StartsWith('\"'+$env:MC_SCRIPT+'\"',[StringComparison]::OrdinalIgnoreCase)){$s.IconLocation=$env:MC_ICON+',0'; $s.Save(); if($entry[0] -ne 'Startup'){Write-Output $p}}} }"
+    script="[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); $w=New-Object -ComObject WScript.Shell; foreach ($entry in @(@('Desktop','Mission Control.lnk'),@('Programs','Mission Control.lnk'),@('Startup','Mission Control - Inicializar.lnk'),@('Startup','Mission Control - Auto abrir.lnk'))) { $d=$w.SpecialFolders.Item($entry[0]); if(-not $d){continue}; $p=Join-Path $d $entry[1]; if(Test-Path -LiteralPath $p){$s=$w.CreateShortcut($p); if($s.Arguments.StartsWith('\"'+$env:MC_SCRIPT+'\"',[StringComparison]::OrdinalIgnoreCase)){$s.IconLocation=$env:MC_ICON+',0'; $s.Save(); if($entry[0] -ne 'Startup'){Write-Output $p}}} }"
     try:
-        result=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',script],env=env,check=True,capture_output=True,text=True)
+        result=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',script],env=env,check=True,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=15,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         for path in result.stdout.splitlines():branding.set_shortcut_app_id(path.strip())
     except (OSError,subprocess.SubprocessError):pass
 
@@ -102,7 +102,7 @@ def configure_native():
         print('Componente nativo indisponivel. A central usara a janela de aplicativo do navegador.')
 
 def main():
-    print('\nMISSION CONTROL v1.10.0 | Central independente')
+    print('\nMISSION CONTROL v1.10.1 | Central independente')
     print('Arquivos do programa: '+str(pathlib.Path(__file__).resolve().parent))
     print('A central funciona sem Claude ou Codex. Integracoes sao opcionais.')
     print('A base local e configuracoes anteriores sao preservadas.')

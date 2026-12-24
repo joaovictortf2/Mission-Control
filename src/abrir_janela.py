@@ -10,7 +10,7 @@ STATE=ROOT/'window-state.json'
 AUTO_OPEN=ROOT/'auto-open.flag'
 BROWSER_PROFILE=ROOT/'browser-profile'
 IDLE_TIMEOUT=900
-WINDOW_VERSION='1.10.0'
+WINDOW_VERSION='1.10.1'
 def local_snapshot(_):
     return dict(server.snapshot(),discovery=dict(discovery.STATUS),workspace_history=discovery.workspace_history(),workspace_available=bool(discovery.executable()))
 
@@ -127,6 +127,10 @@ def load_state():
 
 def serve(resume=False):
     if not resume and load_state():return
+    if sys.platform=='win32' and updater.installed(ROOT) and branding.ICO.is_file():
+        # Refresh only existing shortcuts targeting this installation, including after an update.
+        from setup_interativo import refresh_shortcut_icons
+        refresh_shortcut_icons()
     discovery.recover_workspaces()
     previous=json.loads(STATE.read_text(encoding='utf-8')) if resume else None
     if previous and (not isinstance(previous.get('token'),str) or len(previous['token'])<32 or not 1024<=int(previous['port'])<=65535):raise ValueError('Estado de retomada inválido.')

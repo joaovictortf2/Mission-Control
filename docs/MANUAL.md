@@ -1,13 +1,13 @@
 # Mission Control
 
-**Central independente de agentes | v1.10.0**
+**Central independente de agentes | v1.10.1**
 
 Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefas e decisões em uma única janela, sem precisar manter Claude ou ChatGPT aberto.
 
 ## Instalação rápida (Windows)
 
 1. Instale [Python 3.10 ou superior](https://www.python.org/downloads/windows/).
-2. Baixe [Mission-Control-v1.10.0.zip](https://github.com/joaovictortf2/Mission-Control/raw/refs/heads/main/installers/Mission-Control-v1.10.0.zip) e extraia o BAT.
+2. Baixe [Mission-Control-v1.10.1.zip](https://github.com/joaovictortf2/Mission-Control/raw/refs/heads/main/installers/Mission-Control-v1.10.1.zip) e extraia o BAT.
 3. Feche o Mission Control anterior. Se for configurar Claude ou Codex, feche também as sessões dessas plataformas.
 4. Execute o BAT e confirme a extração. O banco existente na pasta de instalação não é substituído.
 5. Escolha se deseja instalar o componente opcional pywebview (requer internet e WebView2). Sem ele, a central abre em uma janela de aplicativo do Edge/Chrome sem abas.
@@ -15,7 +15,7 @@ Aplicativo local para Windows que acompanha projetos, conversas, agentes, tarefa
 7. Selecione apenas as integrações desejadas: Claude Desktop, Codex CLI local e/ou hooks do Claude Code.
 8. Abra pelo atalho **Mission Control** ou por `Abrir-Mission-Control.bat`. Não precisa abrir nenhuma IA.
 
-O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.10.0.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
+O instalador aceita finais de linha CRLF e LF. Para verificar o pacote sem instalar: `Instalar-Mission-Control-v1.10.1.bat /verificar`. Não precisa de privilégios administrativos. A instalação padrão não requer internet, exceto quando você escolhe instalar o componente opcional de janela nativa.
 
 ## Plataformas
 
@@ -137,3 +137,7 @@ Para desativar a abertura automática, execute o instalador e responda N à opç
 Para atualizar uma instalação feita pelo BAT, feche o Claude Desktop e a central, execute a versão mais recente, confirme a instalação e reabra o Claude. O banco SQLite não é sobrescrito. Para desinstalar, feche o Claude, remova apenas a entrada MCP mission-control e os hooks associados em cada projeto; preserve o banco se desejar manter os registros.
 
 Veja [CHANGELOG.md](https://github.com/joaovictortf2/Mission-Control/blob/main/CHANGELOG.md) para o histórico das versões. Os commits do início do projeto foram reconstruídos a partir dos instaladores e pacotes salvos, em ordem de versão, não correspondendo a hashes de commits históricos preexistentes.
+
+### Ícone oficial no Windows
+
+A partir da versão 1.10.1 o ícone oficial acompanha o pacote. Após atualizar, feche e reabra a janela pelo atalho Mission Control. Os atalhos existentes da instalação são atualizados sem alterar a preferência de abertura automática. Se o Windows mostrar o ícone antigo em um item fixado, desafixe e fixe novamente a janela. No modo alternativo Edge/Chrome, o navegador controla a identidade da barra de tarefas; para o ícone próprio use a janela nativa opcional.

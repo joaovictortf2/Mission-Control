@@ -9,13 +9,15 @@
     "discovery.py",
     "instalar.py",
     "mc-installed-files.json",
+    "mission-control-icon.png",
+    "mission-control.ico",
     "server.py",
     "setup_interativo.py",
     "updater.py"
   ],
-  "package": "Mission-Control-v1.10.0.zip",
+  "package": "Mission-Control-v1.10.1.zip",
   "schema": 1,
-  "sha256": "587675298cc1746fe24403a3ba53c05a1278387f021884e481bb36c5218940d4",
-  "size": 67319,
-  "version": "1.10.0"
+  "sha256": "7b0b7509ec7205e22074825b8844ff7b8debe948310c563b8f5740e243ed033a",
+  "size": 216680,
+  "version": "1.10.1"
 }
