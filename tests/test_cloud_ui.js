@@ -21,7 +21,7 @@ const request=async(_method,{name,arguments:args})=>{
  if(name==='cloud_disconnect')state={enabled:false,origin:'',message:'Desconectada',last_success:null,sync_state:'disconnected'};
  return {structuredContent:{...state}};
 };
-const ctx=vm.createContext({$,localToken:'local-session',request,fmt:String,refresh:async()=>{},confirm:()=>true,setInterval:()=>123,clearInterval:()=>{},navigator:{clipboard:{writeText:async s=>copied.push(s)}}});
+const ctx=vm.createContext({$,localToken:'local-session',request,fmt:String,refresh:async()=>{},ask:async()=>true,setInterval:()=>123,clearInterval:()=>{},navigator:{clipboard:{writeText:async s=>copied.push(s)}}});
 const chunk=script.slice(script.indexOf('let cloudBusy=false'),script.indexOf("$('updateButton').onclick="));
 vm.runInContext(chunk,ctx);
 const tick=()=>new Promise(r=>setImmediate(r));
