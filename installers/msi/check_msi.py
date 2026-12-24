@@ -28,6 +28,10 @@ SHOTS = OUT / 'telas'
 user32 = ctypes.WinDLL('user32', use_last_error=True)
 user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
 user32.FindWindowW.restype = ctypes.c_void_p
+user32.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
+user32.FindWindowExW.restype = ctypes.c_void_p
+user32.GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
+user32.IsWindow.argtypes = [ctypes.c_void_p]
 user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
 
 
@@ -77,14 +81,31 @@ def shot(name):
         print('sem captura de tela:', exc)
 
 
+def window_text(window):
+    parts, child = [], None
+    while True:
+        child = user32.FindWindowExW(window, child, 'Static', None)
+        if not child:
+            return ' '.join(' '.join(parts).split())
+        text = ctypes.create_unicode_buffer(1000)
+        user32.GetWindowTextW(child, text, 1000)
+        parts.append(text.value)
+
+
 def answer(title, command, name):
     for _ in range(120):
         window = user32.FindWindowW(None, title)
         if window:
             time.sleep(1)
             shot(name)
-            user32.PostMessageW(window, 0x0111, command, 0)
-            return True
+            print('      janela:', window_text(window), flush=True)
+            # Caixa so com OK nao aceita IDOK por mensagem; fechar equivale a OK.
+            user32.PostMessageW(window, *((0x0111, command, 0) if command else (0x0010, 0, 0)))
+            for _ in range(20):
+                if not user32.IsWindow(window):
+                    return True
+                time.sleep(.25)
+            return False
         time.sleep(.5)
     shot(name + '-ausente')
     return False
@@ -96,6 +117,9 @@ def state():
             return json.loads((DATA / 'window-state.json').read_text(encoding='utf-8'))
         except (OSError, ValueError):
             time.sleep(.5)
+    shot('servico-ausente')
+    print(subprocess.run(['tasklist.exe', '/V', '/FI', 'IMAGENAME eq MissionControl.exe'], capture_output=True, text=True, errors='replace').stdout)
+    print([p.name for p in DATA.glob('*')] if DATA.exists() else 'sem pasta de dados')
     ok(False, 'servico local iniciou')
 
 
@@ -163,7 +187,7 @@ def main():
     print('\n== Primeira abertura e migracao')
     subprocess.Popen([str(APP / 'MissionControl.exe')], cwd=APP)
     ok(answer('Mission Control - migracao de dados', 6, '1-migracao'), 'pergunta antes de migrar')
-    ok(answer('Mission Control', 1, '2-migrado'), 'avisa que terminou')
+    ok(answer('Mission Control', None, '2-migrado'), 'avisa que terminou')
     info = state()
     ok(request(info, '/health')[0] == 200, 'servico responde com token')
     ok(request(info, '/api', token=False, body=b'{}')[0] == 403, 'servico recusa acesso sem token')
