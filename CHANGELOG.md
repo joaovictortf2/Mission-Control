@@ -3,6 +3,12 @@
 Os marcos abaixo foram reconstituídos a partir dos artefatos salvos durante o desenvolvimento do Mission Control. As versões foram commitadas em ordem, com tags locais, para preservar o estado do código correspondente a cada instalador.
 
 ## 2.0 — preview de desenvolvimento (não publicado como atualização estável)
+- **Mensagens para a conversa**: escreva do painel para o Claude, inclusive nas conversas da nuvem. O painel mostra se a mensagem está guardada, foi entregue ou respondida.
+- Opção **Abrir junto com o Windows**, desligada por padrão, e texto pronto para o Claude registrar o andamento em todas as conversas.
+- O aplicativo abre direto no painel com todas as conversas. Saem da tela **Nova conversa**, **Visão consolidada** e **Importar conversa**; conversas e históricos já registrados são preservados.
+- Botão **Entrar**: login no navegador e conexão automática do computador, sem copiar endereço ou credencial. A nuvem continua opcional.
+- Contas criadas pela própria pessoa com Google e link de convite; página do responsável para convites e acessos; exclusão da conta e dos dados da nuvem.
+- Limpeza automática dos registros antigos da nuvem, menos tráfego e renovação do acesso enquanto o computador é usado.
 - Ponte experimental para ingestão de estados de conversas autorizadas na nuvem.
 - Assistente de integrações para nuvem própria: infraestrutura, teste HTTPS de leitura sem persistência, conexão explícita, URL MCP copiável, status de sincronização e desconexão sem apagar dados locais.
 - Autorização de leitura e escrita separada por credencial, sem senhas de contas.

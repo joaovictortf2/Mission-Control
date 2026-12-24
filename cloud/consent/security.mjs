@@ -30,7 +30,9 @@ export function callback(raw) {
 }
 export function validateConfig(v) {
   assert(v && typeof v === "object" && !Array.isArray(v));
-  assert(Object.keys(v).sort().join(",") === "clients,gatewayOrigin,publishableKey,supabaseUrl");
+  assert(Object.keys(v).filter(k=>k!=="loginProviders").sort().join(",") === "clients,gatewayOrigin,publishableKey,supabaseUrl");
+  const loginProviders = v.loginProviders ?? [];
+  assert(Array.isArray(loginProviders) && new Set(loginProviders).size === loginProviders.length && loginProviders.every(p=>p==="google"));
   const supabaseUrl = origin(v.supabaseUrl);
   assert(/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(supabaseUrl));
   const gatewayOrigin = origin(v.gatewayOrigin);
@@ -49,7 +51,7 @@ export function validateConfig(v) {
     });
     return {id, provider:c.provider, redirectUris};
   });
-  return {supabaseUrl, gatewayOrigin, publishableKey: v.publishableKey, clients};
+  return {supabaseUrl, gatewayOrigin, publishableKey: v.publishableKey, clients, loginProviders:[...loginProviders]};
 }
 export function authorizationId(url) {
   const u = new URL(url);
@@ -58,6 +60,50 @@ export function authorizationId(url) {
   if (!ids.length) return null;
   assert(/^[A-Za-z0-9_-]{8,256}$/.test(ids[0]));
   return ids[0];
+}
+const INVITE = /^[A-Za-z0-9_-]{32}$/;
+const single = (params,name) => { const all=params.getAll(name); assert(all.length<=1); return all[0] ?? null; };
+export function desktopRequest(v) {
+  assert(v && typeof v==="object" && Object.keys(v).sort().join(",")==="challenge,port,state");
+  assert(Number.isInteger(v.port) && v.port>=1024 && v.port<=65535 && /^[A-Za-z0-9_-]{43}$/.test(v.state) && /^[0-9a-f]{64}$/.test(v.challenge));
+  return {port:v.port,state:v.state,challenge:v.challenge};
+}
+export function inviteCode(raw) {
+  // Accepts the code itself or the full link sent by the administrator.
+  const text=String(raw).trim(), code=text.includes("#convite=")?text.split("#convite=").pop():text;
+  assert(INVITE.test(code)); return code;
+}
+/** One visit has one purpose: platform consent, desktop pairing, or the account page. */
+export function entry(url) {
+  const u=new URL(url), q=u.searchParams, id=authorizationId(url), port=single(q,"desktop");
+  let desktop=null, invite=null;
+  if(port!==null){ assert(!id && /^\d{4,5}$/.test(port)); desktop=desktopRequest({port:Number(port),state:single(q,"state"),challenge:single(q,"challenge")}); }
+  if(u.hash.startsWith("#convite=")) invite=inviteCode(u.hash.slice(9));
+  const code=single(q,"code");
+  assert(code===null || /^[A-Za-z0-9_-]{8,256}$/.test(code));
+  return {authorizationId:id,desktop,invite,code,failed:q.has("error")};
+}
+export function restorePending(raw, now=Date.now()) {
+  if(!raw) return null;
+  const v=JSON.parse(raw);
+  if(!(v && Number.isFinite(v.until) && v.until>now && v.until<=now+600_000)) return null;
+  return {authorizationId:v.authorizationId===null?null:authorizationId("https://x.invalid/?authorization_id="+encodeURIComponent(v.authorizationId)),
+    desktop:v.desktop===null?null:desktopRequest(v.desktop), invite:v.invite===null?null:inviteCode(v.invite)};
+}
+export function desktopRedirect(desktop, code) {
+  const d=desktopRequest(desktop); assert(/^[A-Za-z0-9_-]{43}$/.test(code));
+  return "http://127.0.0.1:"+d.port+"/nuvem/retorno?code="+code+"&state="+d.state;
+}
+export async function portalRequest(fetcher, config, accessToken, method, path, body) {
+  assert(typeof accessToken==="string" && accessToken.length>20 && accessToken.length<8192 && !/\s/.test(accessToken));
+  const headers={"Authorization":"Bearer "+accessToken,"Accept":"application/json"};
+  const init={method,headers,credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer"};
+  if(body!==undefined){headers["Content-Type"]="application/json";init.body=JSON.stringify(body);}
+  const res=await fetcher(config.gatewayOrigin+path,init);
+  if(!res.ok){const e=new Error("Operação recusada.");e.status=res.status;throw e;}
+  const text=await res.text(); assert(text.length<=65536);
+  const data=JSON.parse(text); assert(data && typeof data==="object" && !Array.isArray(data));
+  return data;
 }
 export function consentDetails(data, requestId, userId, config) {
   assert(data && data.authorization_id === requestId && data.user?.id === userId);

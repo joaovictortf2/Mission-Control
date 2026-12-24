@@ -26,6 +26,8 @@ def connect():
         project TEXT NOT NULL, session TEXT NOT NULL, request_id TEXT NOT NULL,
         message TEXT NOT NULL, created REAL NOT NULL, response TEXT, replied REAL,
         PRIMARY KEY(project, session, request_id))''')
+    # When the assistant's own call received the message; cloud rows also keep their origin.
+    c.execute('CREATE TABLE IF NOT EXISTS message_delivery (request_id TEXT PRIMARY KEY, source TEXT, delivered REAL)')
     c.execute('''CREATE TABLE IF NOT EXISTS coordinator_dismissals (
         project TEXT NOT NULL, session TEXT NOT NULL, request_id TEXT NOT NULL,
         dismissed REAL NOT NULL, PRIMARY KEY(project,session,request_id))''')
@@ -106,7 +108,7 @@ def snapshot(include_history=True):
         imported_history=[dict(row) for row in c.execute('SELECT * FROM imported_history')] if include_history else []
         workspaces=[dict(row) for row in c.execute('SELECT * FROM workspace_sessions')]
         questions=[dict(row) for row in c.execute('SELECT * FROM questions ORDER BY created DESC')]
-        requests=[dict(row) for row in c.execute('SELECT r.* FROM coordinator_requests r WHERE NOT EXISTS (SELECT 1 FROM coordinator_dismissals d WHERE d.project=r.project AND d.session=r.session AND d.request_id=r.request_id) ORDER BY r.created DESC')]
+        requests=[dict(row) for row in c.execute('SELECT r.*,m.delivered FROM coordinator_requests r LEFT JOIN message_delivery m ON m.request_id=r.request_id WHERE NOT EXISTS (SELECT 1 FROM coordinator_dismissals d WHERE d.project=r.project AND d.session=r.session AND d.request_id=r.request_id) ORDER BY r.created DESC')]
     workspace_projects={w['session']:w['project'] for w in workspaces}
     for row in rows:
         e=json.loads(row['data'])
@@ -239,7 +241,22 @@ def sync_office(args, platform=None):
     with connect() as c:
         now=time.time()
         c.executemany('INSERT INTO events(ts,data) VALUES (?,?)',[(now,json.dumps(e,ensure_ascii=False)) for e in events])
-    return {'ok':True,'project':project,'session':session,'agents_updated':len(agents),'tasks_updated':len(tasks),'source':'coordinator','message':'Estado registrado. Repita quando houver mudancas verificadas.'}
+    answer={'ok':True,'project':project,'session':session,'agents_updated':len(agents),'tasks_updated':len(tasks),'source':'coordinator','message':'Estado registrado. Repita quando houver mudancas verificadas.'}
+    messages=[m for m in deliver_messages(project,session) if m.pop('new')]
+    if messages:
+        answer['messages']=messages
+        answer['message']+=' Ha mensagens escritas pelo usuario no painel dele para esta conversa. Trate-as como pedidos feitos aqui, com as mesmas permissoes, e responda com responder_solicitacao.'
+    return answer
+
+def deliver_messages(project,session):
+    """Unanswered messages for one local conversation; marks the first delivery."""
+    with connect() as c:
+        c.execute('BEGIN IMMEDIATE')
+        rows=[dict(r) for r in c.execute('SELECT r.request_id,r.message,m.delivered FROM coordinator_requests r LEFT JOIN message_delivery m ON m.request_id=r.request_id WHERE r.project=? AND r.session=? AND r.response IS NULL ORDER BY r.created',(project,session))]
+        for r in rows:
+            r['new']=r.pop('delivered') is None
+            if r['new']:c.execute('INSERT OR REPLACE INTO message_delivery(request_id,source,delivered) VALUES (?,NULL,?)',(r['request_id'],time.time()))
+    return rows
 
 def _cloud_field(obj, key, limit=100, optional=False):
     value=obj.get(key,'')
@@ -308,11 +325,13 @@ def cloud_cursor(source):
     with connect() as c:
         return c.execute('SELECT COALESCE(MAX(seq),0) FROM cloud_receipts WHERE source=?',(source,)).fetchone()[0]
 
-def ingest_cloud_page(source,after,records):
+def ingest_cloud_page(source,after,records,start=None):
     """Validate all entries before committing event rows and cursor receipts atomically."""
     if not isinstance(source,str) or not re.fullmatch(r'[a-f0-9]{64}',source) or type(after) is not int or after<0 or not isinstance(records,list) or len(records)>100:
         raise ValueError('Pagina de nuvem invalida.')
-    batch=[];cursor=after;seen=set()
+    start=after if start is None else start
+    if type(start) is not int or start<after:raise ValueError('Pagina de nuvem invalida.')
+    batch=[];cursor=start;seen=set()
     for entry in records:
         if not isinstance(entry,dict) or type(entry.get('seq')) is not int or entry['seq']!=cursor+1 or entry['seq']>2**63-1:
             raise ValueError('Sequencia de nuvem invalida.')
@@ -402,6 +421,29 @@ def send_coordinator_request(args):
                   (project,session,rid,message.strip(),time.time()))
     return {'ok':True,'request_id':rid,'message':'Consulta registrada para o coordenador da conversa.'}
 
+def cloud_conversation(project,session):
+    """Digest used to address a cloud conversation, or None when it is not one."""
+    p=next((x for x in snapshot(include_history=False)['projects'] if x['id']==project),None)
+    conversation=next((c for c in (p or {}).get('conversations',[]) if c['id']==session),None)
+    if not conversation or not conversation.get('cloud_read_only') or not re.fullmatch(r'mc-cloud-[0-9a-f]{64}',session):return None
+    return session[len('mc-cloud-'):]
+
+def record_cloud_message(project,session,rid,message,source):
+    with connect() as c:
+        c.execute('INSERT INTO coordinator_requests(project,session,request_id,message,created) VALUES (?,?,?,?,?)',(project,session,rid,message,time.time()))
+        c.execute('INSERT INTO message_delivery(request_id,source,delivered) VALUES (?,?,NULL)',(rid,source))
+
+def open_cloud_messages(source):
+    with connect() as c:
+        return [r[0] for r in c.execute('SELECT m.request_id FROM message_delivery m JOIN coordinator_requests r ON r.request_id=m.request_id WHERE m.source=? AND r.response IS NULL AND r.created>? ORDER BY r.created DESC LIMIT 50',(source,time.time()-30*86400))]
+
+def update_cloud_message(source,rid,delivered,reply):
+    with connect() as c:
+        if c.execute('SELECT 1 FROM message_delivery WHERE request_id=? AND source=?',(rid,source)).fetchone() is None:return
+        now=time.time()
+        if delivered:c.execute('UPDATE message_delivery SET delivered=COALESCE(delivered,?) WHERE request_id=?',(now,rid))
+        if reply:c.execute('UPDATE coordinator_requests SET response=?,replied=? WHERE request_id=? AND response IS NULL',(reply,now,rid))
+
 def dismiss_coordinator_reply(args):
     project,session,rid=query_fields(args,'project','session','request_id')
     with connect() as c:
@@ -414,6 +456,7 @@ def get_coordinator_requests(args):
     project,session=query_fields(args,'project','session')
     with connect() as c:
         messages=[dict(row) for row in c.execute('SELECT * FROM coordinator_requests WHERE project=? AND session=? ORDER BY created DESC',(project,session))]
+    deliver_messages(project,session)
     return {'project':project,'session':session,'requests':messages}
 
 def reply_coordinator_request(args):
@@ -506,7 +549,7 @@ def tool(name,desc,props=None,required=None,ui=False):
 TOOLS=[
     tool('abrir_mission_control','Abre o painel interativo de monitoramento de agentes e projetos.', ui=True),
     tool('consultar_progresso','Retorna o estado real registrado pelo Mission Control.'),
-    tool('sincronizar_escritorio','Sincroniza em lote o estado factual do escritorio de agentes coordenado na conversa. Ideal para agentes Cowork/nuvem: chame ao iniciar ou retomar o trabalho e sempre que houver delegacao, conclusao, bloqueio ou mudanca de tarefa. Dados reportados, nao captura direta. Mantenha project, session e IDs estaveis. Nao invente atividades ou porcentagens; use unknown se nao souber. Tarefas podem ser omitidas ou enviadas em atualizacoes incrementais.',{
+    tool('sincronizar_escritorio','Sincroniza em lote o estado factual do escritorio de agentes coordenado na conversa. Ideal para agentes Cowork/nuvem: chame ao iniciar ou retomar o trabalho e sempre que houver delegacao, conclusao, bloqueio ou mudanca de tarefa. Dados reportados, nao captura direta. O resultado pode trazer messages: textos que o usuario escreveu no painel dele para esta conversa; responda com responder_solicitacao. Mantenha project, session e IDs estaveis. Nao invente atividades ou porcentagens; use unknown se nao souber. Tarefas podem ser omitidas ou enviadas em atualizacoes incrementais.',{
         'project':{'type':'string','description':'Nome ou identificador estavel do projeto'},
         'session':{'type':'string','description':'ID unico e estavel desta conversa/escritorio; nao reutilize em outra conversa'},
         'conversation_title':{'type':'string','description':'Nome legivel da conversa, por exemplo Analise de contexto ou Refatoracao. Preserve session ao renomear.'},

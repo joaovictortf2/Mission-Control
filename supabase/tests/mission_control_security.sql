@@ -4,6 +4,9 @@ begin;
 insert into auth.users(id,email) values
  ('11111111-0000-4000-8000-000000000001','mc-fixture-user-a@example.invalid'),
  ('22222222-0000-4000-8000-000000000002','mc-fixture-user-b@example.invalid');
+-- Fixtures are members when the accounts migration is installed.
+do $$ begin if to_regclass('mc_private.members') is not null then
+  execute 'insert into mc_private.members(owner) select id from auth.users where email like ''mc-fixture-user-%'' on conflict do nothing'; end if; end $$;
 insert into mc_private.gateway_keys(digest) values(extensions.digest(convert_to(repeat('g',43),'UTF8'),'sha256'));
 insert into mc_private.oauth_clients(client_id,platform,resource_uri) values
  ('fixture-chat','chatgpt','https://fixture.example.invalid/mcp'),
@@ -19,7 +22,7 @@ do $$ begin
     or has_function_privilege('authenticated','public.mc_access_token_hook(jsonb)','EXECUTE') then
     raise exception 'Unexpected direct grant'; end if;
   if (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
-      where n.nspname='mc_private' and c.relkind='r' and c.relrowsecurity) <> 6 then
+      where n.nspname='mc_private' and c.relkind='r' and c.relrowsecurity) < 6 then
     raise exception 'RLS missing'; end if;
 end $$;
 

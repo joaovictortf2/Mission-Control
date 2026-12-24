@@ -1,5 +1,5 @@
 """Janela local do Mission Control. Somente loopback, com token de sessao."""
-import sys, pathlib, json, os, time, secrets, subprocess, threading, urllib.request, webbrowser, hmac, csv, ctypes, hashlib, re
+import html, sys, pathlib, json, os, time, secrets, subprocess, threading, urllib.request, webbrowser, hmac, csv, ctypes, hashlib, re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import server
 import discovery
@@ -8,7 +8,7 @@ import updater
 import cloud_sync
 import history_import
 # The isolated preview is distributed without any code that changes Claude or Codex.
-if not branding.PREVIEW:import integracoes
+if not branding.PREVIEW:import integracoes, inicializacao
 ROOT=pathlib.Path(__file__).resolve().parent
 DATA_ROOT=branding.DATA_ROOT
 STATE=DATA_ROOT/'window-state.json'
@@ -55,12 +55,13 @@ ALLOWED={
     'consultar_progresso':local_snapshot,
     'importar_escritorio':server.import_office,
     'responder_pergunta':server.answer_question,
-    'enviar_consulta_coordenador':server.send_coordinator_request,
+    'enviar_consulta_coordenador':cloud_sync.send_message,
     'dispensar_resposta_coordenador':server.dismiss_coordinator_reply,
 }
 
 if not branding.PREVIEW:
     ALLOWED.update({
+        'inicio_status':inicializacao.status,'inicio_alterar':inicializacao.change,
         'integracoes_status':integracoes.status,
         'integracao_conectar':lambda args:integracoes.change(args,True,claude_processes),
         'integracao_desconectar':lambda args:integracoes.change(args,False,claude_processes),
@@ -98,12 +99,24 @@ class Handler(BaseHTTPRequestHandler):
         if not self.same_host():return self.json(403,{'error':'Host invalido'})
         if self.path=='/':
             return self.respond(200,branding.dashboard_html().encode('utf-8'),'text/html; charset=utf-8')
+        if self.path.startswith('/nuvem/retorno?'):
+            return self.cloud_return()
         if self.path=='/favicon.ico' and branding.ICO.is_file():
             return self.respond(200,branding.ICO.read_bytes(),'image/x-icon')
         if self.path=='/health' and self.authenticated():
             self.server.last_access=time.monotonic()
             return self.json(200,{'ok':True,'version':WINDOW_VERSION,'dashboard_active':time.monotonic()-self.server.last_dashboard<120})
         return self.json(404,{'error':'Nao encontrado'})
+    def cloud_return(self):
+        # Navigation from the portal in the user's browser: no session token here, only the one-time state.
+        self.server.last_access=time.monotonic()
+        try:
+            cloud_sync.finish_login(self.path.split('?',1)[1])
+            status,title,text=200,'Computador conectado','Pode fechar esta aba e voltar ao Mission Control.'
+        except ValueError as e:
+            status,title,text=400,'Não foi possível conectar',str(e)
+        page='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mission Control</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0c1423;color:#eef5fb;font:16px/1.6 "Segoe UI",sans-serif}main{max-width:440px;margin:20px;padding:32px;background:#142136;border:1px solid #2b3f56;border-radius:18px}h1{margin:0 0 8px;font-size:24px}p{margin:0;color:#a9bbd0}</style><main><h1>'+html.escape(title)+'</h1><p>'+html.escape(text)+'</p></main></html>'
+        return self.respond(status,page.encode('utf-8'),'text/html; charset=utf-8')
     def do_POST(self):
         if not self.authenticated():return self.json(403,{'error':'Acesso negado'})
         if self.path in ('/history-import/chatgpt','/history-import/claude'):
@@ -116,10 +129,12 @@ class Handler(BaseHTTPRequestHandler):
             data=json.loads(self.rfile.read(length))
             name=data.get('name')
             args=data.get('arguments',{})
-            if (name not in ALLOWED and name!='instalar_atualizacao') or not isinstance(args,dict):raise ValueError('Acao nao permitida.')
+            if (name not in ALLOWED and name not in ('instalar_atualizacao','cloud_login')) or not isinstance(args,dict):raise ValueError('Acao nao permitida.')
             if branding.PREVIEW and name in PREVIEW_BLOCKED:raise ValueError('Recurso desativado na previa isolada.')
             if branding.MSI_MANAGED and name in MSI_BLOCKED:raise ValueError('Instalacao MSI: atualizador legado desativado.')
             self.server.last_dashboard=time.monotonic()
+            if name=='cloud_login':
+                return self.json(200,server.result(cloud_sync.begin_login(self.server.server_port)))
             if name=='instalar_atualizacao':
                 with self.server.update_lock:
                     if self.server.updating or discovery.ACTIVE_WORKSPACES:raise ValueError('Aguarde o término das instruções em execução antes de atualizar.')

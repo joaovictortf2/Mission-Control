@@ -2,16 +2,20 @@
 import base64
 import ctypes
 import hashlib
+import hmac
 import json
 import os
 import pathlib
 import re
+import secrets
 import ssl
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
+import webbrowser
 
 import server
 import branding
@@ -24,9 +28,17 @@ LOCK = threading.RLock()
 POLL_LOCK = threading.Lock()
 STATE = {'last_success': None, 'message': 'Sincronizacao desativada.', 'sync_state': 'pending'}
 _MEMORY = None
+_CLIENT = ''
+_TENANTS = {}  # Identity already confirmed in this process, by origin and credential digest.
+_LOGIN = None
+LOGIN_SECONDS = 600
+RETRY = {}  # Same text after a failed send keeps its ID, so it can never arrive twice.
+MESSAGE_ID = re.compile(r'[0-9a-f]{32}\Z')
 TOKEN = re.compile(r'mc1\.[0-9a-f]{24}\.[A-Za-z0-9_-]{43}\Z')
 TENANT = re.compile(r'[0-9a-f]{32}\Z')
 EVENT_ID = re.compile(r'[A-Za-z0-9_.:-]{1,100}\Z')
+CODE = re.compile(r'[A-Za-z0-9_-]{43}\Z')
+CLIENT = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z')
 
 
 def normalize_origin(value):
@@ -84,13 +96,24 @@ def _load():
         return None
 
 
-def _save(origin, token):
-    global _MEMORY
+def _client_id():
     if os.name != 'nt':
-        _MEMORY = (origin, token)
+        return _CLIENT
+    try:
+        value = json.loads(SETTINGS.read_text(encoding='utf-8')).get('claude_client_id', '')
+        return value if isinstance(value, str) and CLIENT.fullmatch(value) else ''
+    except (OSError, ValueError, AttributeError):
+        return ''
+
+
+def _save(origin, token, client_id=''):
+    global _MEMORY, _CLIENT
+    if os.name != 'nt':
+        _MEMORY, _CLIENT = (origin, token), client_id
         return
     branding.ensure_data_directory()
-    obj = {'origin':origin, 'protected_token':base64.b64encode(_dpapi(token.encode('ascii'))).decode('ascii')}
+    obj = {'origin':origin, 'protected_token':base64.b64encode(_dpapi(token.encode('ascii'))).decode('ascii'),
+           'claude_client_id':client_id}
     temp = SETTINGS.with_name(SETTINGS.name + '.tmp')
     try:
         temp.write_text(json.dumps(obj), encoding='utf-8')
@@ -113,7 +136,9 @@ def status(_=None):
         return {'enabled': bool(conn), 'origin': conn[0] if conn else '',
                 'last_success': STATE['last_success'], 'message': message,
                 'busy': POLL_LOCK.locked(), 'persistent': os.name == 'nt',
-                'sync_state': STATE['sync_state'] if conn else 'disconnected'}
+                'sync_state': STATE['sync_state'] if conn else 'disconnected',
+                'default_origin': branding.CLOUD_ORIGIN, 'claude_client_id': _client_id() if conn else '',
+                'login_pending': bool(_LOGIN and _LOGIN['until'] > time.monotonic())}
 
 
 def _connection_args(args):
@@ -169,12 +194,69 @@ def configure(args):
 
 
 def disconnect(_=None):
-    global _MEMORY
+    global _MEMORY, _CLIENT
     with LOCK:
+        conn = _load()
         SETTINGS.unlink(missing_ok=True)
-        _MEMORY = None
+        _MEMORY, _CLIENT = None, ''
         STATE.update(last_success=None, sync_state='pending', message='Conexao removida deste dispositivo. Registros locais preservados.')
-        return status()
+    if conn:
+        # Best effort: the local credential is already gone, even if the cloud is unreachable.
+        threading.Thread(target=_revoke, args=conn, daemon=True).start()
+    return status()
+
+
+def _revoke(origin, token):
+    try:
+        _request(origin, '/v1/session', method='DELETE', token=token)
+    except (OSError, ValueError):
+        pass
+
+
+def begin_login(port):
+    """Open the portal in the user's browser. Only this process keeps the verifier."""
+    global _LOGIN
+    if type(port) is not int or not 1024 <= port <= 65535:
+        raise ValueError('Porta local invalida.')
+    verifier, state = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    with LOCK:
+        _LOGIN = {'state': state, 'verifier': verifier, 'origin': normalize_origin(branding.CLOUD_ORIGIN),
+                  'until': time.monotonic() + LOGIN_SECONDS}
+        origin = _LOGIN['origin']
+    query = urllib.parse.urlencode({'desktop': port, 'state': state, 'challenge': hashlib.sha256(verifier.encode('ascii')).hexdigest()})
+    url = origin + '/oauth/consent/?' + query
+    if not webbrowser.open(url):
+        raise ValueError('Nao foi possivel abrir o navegador.')
+    return status()
+
+
+def finish_login(query):
+    """Loopback return. One-time state ties it to the button clicked in this app."""
+    global _LOGIN
+    try:
+        values = urllib.parse.parse_qs(query, strict_parsing=True, max_num_fields=2)
+        if set(values) != {'code', 'state'} or any(len(v) != 1 or not CODE.fullmatch(v[0]) for v in values.values()):
+            raise ValueError()
+    except ValueError:
+        raise ValueError('Retorno invalido. Volte ao Mission Control e clique em Entrar novamente.') from None
+    with LOCK:
+        login = _LOGIN
+        if not login or login['until'] <= time.monotonic() or not hmac.compare_digest(login['state'], values['state'][0]):
+            raise ValueError('Este pedido expirou ou nao foi iniciado aqui. Clique em Entrar novamente no Mission Control.')
+        _LOGIN = None
+    try:
+        reply = _request(login['origin'], '/v1/pair/exchange', method='POST',
+                         body={'code': values['code'][0], 'verifier': login['verifier']})
+        token, client_id = reply['reader_token'], reply.get('claude_client_id', '')
+        if not isinstance(token, str) or not TOKEN.fullmatch(token) or not isinstance(client_id, str) or (client_id and not CLIENT.fullmatch(client_id)):
+            raise ValueError()
+    except (OSError, ValueError, TypeError, KeyError, UnicodeError):
+        raise ValueError('A nuvem nao confirmou a conexao. Clique em Entrar novamente no Mission Control.') from None
+    with LOCK:
+        _save(login['origin'], token, client_id)
+        STATE.update(last_success=None, sync_state='pending', message='Conta conectada. Aguardando primeira sincronizacao.')
+    threading.Thread(target=poll, daemon=True).start()
+    return status()
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -182,29 +264,45 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise urllib.error.HTTPError(req.full_url, code, 'Redirect recusado', headers, fp)
 
 
-def fetch_page(origin, token, after, limit=100):
+def _request(origin, path, method='GET', token=None, body=None):
     # Disable ambient proxy configuration to avoid unrequested credential forwarding.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect(),
                                          urllib.request.HTTPSHandler(context=ssl.create_default_context()))
-    req = urllib.request.Request(origin + '/v1/events?after=' + str(after) + '&limit=' + str(limit),
-                                 headers={'Authorization':'Bearer '+token, 'Accept':'application/json',
-                                          'User-Agent':'MissionControl-CloudReader/1'})
+    headers = {'Accept':'application/json', 'User-Agent':'MissionControl-CloudReader/1'}
+    if token:
+        headers['Authorization'] = 'Bearer ' + token
+    if body is not None:
+        headers['Content-Type'] = 'application/json'
+    req = urllib.request.Request(origin + path, headers=headers, method=method,
+                                 data=None if body is None else json.dumps(body).encode('utf-8'))
     with opener.open(req, timeout=10) as resp:
-        if resp.status != 200 or resp.headers.get_content_type() != 'application/json':
+        if resp.status not in (200, 201) or resp.headers.get_content_type() != 'application/json':
             raise ValueError('Resposta invalida.')
         size = resp.headers.get('Content-Length')
         if size is not None and int(size) > MAX_BYTES:
             raise ValueError('Resposta muito grande.')
-        body = resp.read(MAX_BYTES+1)
-        if len(body) > MAX_BYTES:
+        raw = resp.read(MAX_BYTES+1)
+        if len(raw) > MAX_BYTES:
             raise ValueError('Resposta muito grande.')
-    return json.loads(body.decode('utf-8'))
+    return json.loads(raw.decode('utf-8'))
+
+
+def fetch_page(origin, token, after, limit=100):
+    return _request(origin, '/v1/events?after=' + str(after) + '&limit=' + str(limit), token=token)
+
+
+def page_start(page, after):
+    """The cloud prunes old records and states the gap explicitly; silent gaps stay invalid."""
+    start = page.get('starts_after', after)
+    if type(start) is not int or start < after or ('starts_after' in page and (start == after or not page['events'])):
+        raise ValueError('Sequencia invalida.')
+    return start
 
 
 def validate_page(page, after):
-    if not isinstance(page, dict) or set(page) != {'tenant_id', 'events', 'next_after'} or not isinstance(page['tenant_id'],str) or not TENANT.fullmatch(page['tenant_id']) or not isinstance(page['events'], list) or len(page['events']) > 100 or type(page['next_after']) is not int:
+    if not isinstance(page, dict) or set(page) - {'starts_after'} != {'tenant_id', 'events', 'next_after'} or not isinstance(page['tenant_id'],str) or not TENANT.fullmatch(page['tenant_id']) or not isinstance(page['events'], list) or len(page['events']) > 100 or type(page['next_after']) is not int:
         raise ValueError('Resposta invalida.')
-    cursor = after
+    cursor = page_start(page, after)
     seen = set()
     for evt in page['events']:
         if not isinstance(evt, dict) or set(evt) != {'seq','event_id','platform','office'} or type(evt['seq']) is not int or evt['seq'] != cursor+1 or evt['seq'] > (2**63-1):
@@ -229,9 +327,12 @@ def poll(_=None):
         origin, token = conn
         message = 'Sincronizacao concluida.'
         try:
-            identity = fetch_page(origin, token, 0, 1)
-            validate_page(identity, 0)
-            tenant = identity['tenant_id']
+            key = hashlib.sha256((origin + '\0' + token).encode('ascii')).digest()
+            tenant = _TENANTS.get(key)
+            if tenant is None:
+                identity = fetch_page(origin, token, 0, 1)
+                validate_page(identity, 0)
+                tenant = identity['tenant_id']
             source = _source(origin, tenant)
             after = server.cloud_cursor(source)
             page = fetch_page(origin, token, after)
@@ -242,8 +343,11 @@ def poll(_=None):
                 # A user may disconnect/replace the connection during the network request.
                 if _load() != conn:
                     return status()
-                server.ingest_cloud_page(source, after, records)
+                server.ingest_cloud_page(source, after, records, page_start(page, after))
+                _TENANTS.clear()
+                _TENANTS[key] = tenant
                 STATE.update(last_success=time.time(), sync_state='ok', message=message)
+            _refresh_messages(origin, token, source)
         except (OSError, ValueError, TypeError, KeyError, UnicodeError, server.sqlite3.Error):
             # Never surface transport exceptions, remote messages, request URL or token.
             with LOCK:
@@ -254,7 +358,75 @@ def poll(_=None):
         POLL_LOCK.release()
 
 
+def send_message(args):
+    """User action in the local window. Cloud conversations go through the account; the rest stay on this computer."""
+    project, session = server.query_fields(args, 'project', 'session')
+    digest = server.cloud_conversation(project, session)
+    if digest is None:
+        return server.send_coordinator_request(args)
+    text = args.get('message')
+    if not isinstance(text, str) or not text.strip() or len(text.strip()) > 2000:
+        raise ValueError('Escreva uma mensagem de ate 2000 caracteres.')
+    text = text.strip()
+    with LOCK:
+        conn = _load()
+    if not conn:
+        raise ValueError('Entre na sua conta para enviar mensagens a esta conversa.')
+    origin, token = conn
+    tenant = _TENANTS.get(hashlib.sha256((origin + '\0' + token).encode('ascii')).digest())
+    if tenant is None:
+        raise ValueError('Aguarde a primeira sincronizacao e tente novamente.')
+    source = _source(origin, tenant)
+    key = (source, session, text)
+    rid = RETRY.setdefault(key, uuid.uuid4().hex)
+    try:
+        reply = _request(origin, '/v1/messages', method='POST', token=token,
+                         body={'id': rid, 'source': source, 'conversation': digest, 'text': text})
+        if not isinstance(reply, dict) or reply.get('ok') is not True or reply.get('id') != rid:
+            raise ValueError()
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        if exc.code == 400:
+            raise ValueError('Esta conversa nao pertence a conta conectada agora.') from None
+        if exc.code == 507:
+            raise ValueError('Ha muitas mensagens aguardando. Espere o Claude ler as anteriores.') from None
+        raise ValueError('A nuvem nao confirmou o envio. Tente novamente.') from None
+    except (OSError, ValueError, UnicodeError):
+        raise ValueError('A nuvem nao confirmou o envio. Tente novamente.') from None
+    server.record_cloud_message(project, session, rid, text, source)
+    RETRY.pop(key, None)
+    return {'ok': True, 'request_id': rid, 'message': 'Mensagem guardada. O Claude recebe quando voltar a trabalhar nesta conversa.'}
+
+
+def _refresh_messages(origin, token, source):
+    ids = server.open_cloud_messages(source)
+    if not ids:
+        return
+    try:
+        reply = _request(origin, '/v1/messages/status', method='POST', token=token, body={'ids': ids})
+        for item in reply['messages']:
+            text = item['reply']
+            if not MESSAGE_ID.fullmatch(item['id']) or type(item['delivered']) is not bool or not (
+                    text is None or isinstance(text, str) and 0 < len(text) <= 2000):
+                raise ValueError()
+            if item['id'] in ids:
+                server.update_cloud_message(source, item['id'], item['delivered'], text)
+    except (OSError, ValueError, TypeError, KeyError, UnicodeError):
+        pass  # Status stays as last confirmed; the next cycle tries again.
+
+
+def _wait_seconds():
+    """Check more often only while a recent message waits for the assistant."""
+    try:
+        with server.connect() as c:
+            recent = c.execute('SELECT 1 FROM message_delivery m JOIN coordinator_requests r ON r.request_id=m.request_id '
+                               'WHERE m.source IS NOT NULL AND r.response IS NULL AND r.created>? LIMIT 1', (time.time()-900,)).fetchone()
+        return 10 if recent else INTERVAL
+    except (OSError, server.sqlite3.Error):
+        return INTERVAL
+
+
 def watch(stop_event):
     while not stop_event.is_set():
         poll()
-        if stop_event.wait(INTERVAL):return
+        if stop_event.wait(_wait_seconds()):return
