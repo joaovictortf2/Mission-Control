@@ -19,6 +19,8 @@ import branding
 VERSION='1.10.2'
 ROOT=pathlib.Path(__file__).resolve().parent
 ORIGIN='https://raw.githubusercontent.com/joaovictortf2/Mission-Control/refs/heads/main/updates/'
+RELEASES='https://github.com/joaovictortf2/Mission-Control/releases/tag/v'
+MSI_MANIFEST='msi.json'
 INVENTORY='mc-installed-files.json'
 SETTINGS='update-settings.json'
 RESULT='update-result.json'
@@ -56,7 +58,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def fetch(filename,limit):
-    if filename!='latest.json' and not re.fullmatch(r'Mission-Control-v\d{1,5}\.\d{1,5}\.\d{1,5}\.zip',filename):raise ValueError('Arquivo de atualização inválido.')
+    if filename not in ('latest.json',MSI_MANIFEST) and not re.fullmatch(r'Mission-Control-v\d{1,5}\.\d{1,5}\.\d{1,5}\.zip',filename):raise ValueError('Arquivo de atualização inválido.')
     url=ORIGIN+filename
     req=urllib.request.Request(url,headers={'User-Agent':f'MissionControl/{VERSION}','Cache-Control':'no-cache'})
     with urllib.request.build_opener(NoRedirect()).open(req,timeout=15) as response:
@@ -142,14 +144,30 @@ def package_files(data,m):
 
 
 def status(root=ROOT):
+    if branding.MSI_MANAGED:return {'current':branding.VERSION,'automatic':False,'installed':False,'managed':'msi','last_result':{}}
     settings=read_json(root/SETTINGS,{}) or {};result=read_json(root/RESULT,{}) or {}
     return {'current':VERSION,'automatic':settings.get('automatic') is True,'installed':installed(root),'last_result':result}
 
 
 def check(root=ROOT):
-    if branding.MSI_MANAGED:raise ValueError('Atualizador legado desativado na instalacao MSI.')
+    if branding.MSI_MANAGED:return check_msi()
     info=status(root);m=get_manifest()
     return dict(info,latest=m['version'],available=version_key(m['version'])>version_key(VERSION))
+
+
+def check_msi():
+    """Only tells that a newer MSI exists. Nothing is downloaded or executed here:
+    the user gets it from the project's release page and Windows Installer replaces it."""
+    try:
+        manifest=json.loads(fetch(MSI_MANIFEST,4096))
+        if not isinstance(manifest,dict) or manifest.get('schema')!=1:raise ValueError('Formato incompativel.')
+        latest=manifest.get('version');version_key(latest)
+    except urllib.error.HTTPError as e:
+        if e.code!=404:raise ValueError('Não foi possível verificar a versão no GitHub.') from e
+        latest=branding.VERSION  # No MSI release announced yet.
+    except (OSError,ValueError) as e:raise ValueError('Não foi possível verificar a versão no GitHub.') from e
+    available=version_key(latest)>version_key(branding.VERSION)
+    return dict(status(),latest=latest,available=available,url=RELEASES+latest if available else '')
 
 
 def configure(args,root=ROOT):

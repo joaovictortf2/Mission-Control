@@ -26,6 +26,10 @@ Não coberto: Defender em tempo real e SmartScreen, conta sem administrador, Win
 
 A tela **Conectar Claude e Codex** (`src/integracoes.py`) registra `MissionControlMCP.exe`. O teste usa o Codex CLI real e uma configuração fictícia do Claude Desktop, executa os comandos registrados e desconecta tudo. O MSI não altera essas configurações ao ser removido: é preciso desconectar antes de desinstalar.
 
+## Versão e atualizações
+
+`build_msi.py` grava a versão do pacote em `app-version.txt`; painel, servidor MCP e Windows Installer mostram o mesmo número. O aplicativo consulta `updates/msi.json` na `main` (`{"schema":1,"version":"X.Y.Z"}`) e, havendo versão mais nova, apenas abre a página oficial de lançamentos. Nada é baixado ou executado pelo aplicativo: instalar sozinho exigiria assinatura com chave separada da hospedagem (portão 6). Enquanto `msi.json` não existir, nenhuma versão é anunciada. Publique a página de lançamento antes de criar esse arquivo.
+
 ## Evidência anterior, no ambiente de desenvolvimento
 
 O alvo `installers/msi/fixture.py` cria exclusivamente um MSI de laboratório com um arquivo de texto inerte, sem incluir qualquer arquivo do aplicativo, sem usar o ZIP/BAT suspenso e sem ações de execução. Não é instalador de produto e não deve ser distribuído.

@@ -15,7 +15,7 @@ STATE=DATA_ROOT/'window-state.json'
 AUTO_OPEN=DATA_ROOT/'auto-open.flag'
 BROWSER_PROFILE=DATA_ROOT/'browser-profile'
 IDLE_TIMEOUT=900
-WINDOW_VERSION='1.10.2'
+WINDOW_VERSION=branding.VERSION
 HISTORY_IMPORT_LOCK=threading.Lock()
 def local_snapshot(_):
     if branding.PREVIEW:
@@ -68,7 +68,7 @@ if not branding.PREVIEW:
 
 PREVIEW_BLOCKED={'consultar_atualizacao','verificar_atualizacao','configurar_atualizacao','instalar_atualizacao',
                  'enviar_instrucao_workspace','solicitar_execucao_tarefa'}
-MSI_BLOCKED={'consultar_atualizacao','verificar_atualizacao','configurar_atualizacao','instalar_atualizacao'}
+MSI_BLOCKED={'configurar_atualizacao','instalar_atualizacao'}
 
 def self_command(*args):
     return [sys.executable, *args] if getattr(sys,'frozen',False) else [sys.executable,str(pathlib.Path(__file__).resolve()),*args]
