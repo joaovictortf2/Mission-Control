@@ -64,6 +64,8 @@ async function upstream(url,headers,payload) {
   if(r.type==='opaqueredirect'||(r.status>=300&&r.status<400))reject(502,'Unexpected upstream redirect');
   return r;
 }
+// Supabase Auth emits aud as a one-item array when the access token hook is active.
+const audience=aud=>(Array.isArray(aud)&&aud.length===1?aud[0]:aud)==='authenticated';
 async function user(req,env,cfg,oauth) {
   const token=bearer(req); await limit(env.CREDENTIAL_LIMIT,await hash(token));
   // The Auth server verifies the signature; unverified JWT claims are never used to grant permission.
@@ -71,7 +73,7 @@ async function user(req,env,cfg,oauth) {
   const r=await upstream(cfg.issuer+'/user',{apikey:env.SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+token});
   if(!r.ok)reject(r.status===401||r.status===403?401:503,'Authentication failed');
   const account=await boundedJson(r.body,MAX_RESPONSE,502); const c=claims(token);
-  if(!object(c)||!UUID.test(c.sub||'')||account.id!==c.sub||c.iss!==cfg.issuer||c.aud!=='authenticated'||c.role!=='authenticated'||c.is_anonymous!==false||!Number.isInteger(c.exp)||c.exp<=Date.now()/1000)reject(401,'Invalid credential');
+  if(!object(c)||!UUID.test(c.sub||'')||account.id!==c.sub||c.iss!==cfg.issuer||!audience(c.aud)||c.role!=='authenticated'||c.is_anonymous!==false||!Number.isInteger(c.exp)||c.exp<=Date.now()/1000)reject(401,'Invalid credential');
   if(oauth){if(typeof c.client_id!=='string'||!own(cfg.clients,c.client_id)||c.mc_resource!==cfg.resource)reject(403,'Client not permitted');}
   else if(c.mc_first_party!==true||(own(c,'client_id')&&c.client_id!==null))reject(403,'First-party sign-in required');
   return {token,platform:oauth?cfg.clients[c.client_id]:null};
