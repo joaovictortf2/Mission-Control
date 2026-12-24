@@ -8,10 +8,12 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 
 import cloud_sync
 import server
+import abrir_janela
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('mc_relay',ROOT/'cloud/relay.py')
@@ -131,5 +133,68 @@ class CloudProtocolTests(unittest.TestCase):
         for invalid in ('http://example.com','https://user:pass@example.com','https://127.0.0.1','https://example.com/path','https://example.com:8443'):
             with self.assertRaises(ValueError):cloud_sync.normalize_origin(invalid)
         self.assertEqual(cloud_sync.normalize_origin('https://EXAMPLE.COM/'),'https://example.com')
+
+    def test_connection_preflight_does_not_save_or_import(self):
+        self.store.append(self.a['tenant'],event())
+        token=self.a['reader_token']
+        args={'origin':'https://relay.example.com','reader_token':token}
+        page=self.store.read(self.a['tenant'],0,1)
+        with patch.object(cloud_sync,'fetch_page',return_value=page) as fetch,patch.object(cloud_sync,'_save') as save:
+            result=cloud_sync.test_connection(args)
+            self.assertTrue(result['ok'])
+            self.assertNotIn(token,json.dumps(result))
+            self.assertNotIn(page['tenant_id'],json.dumps(result))
+            fetch.assert_called_once_with(args['origin'],token,0,1)
+            save.assert_not_called()
+            self.assertEqual(server.snapshot()['projects'],[])
+            # Saving is a distinct operation and checks the actual connection again.
+            with patch.object(cloud_sync,'status',return_value={'enabled':True}),patch.dict(cloud_sync.STATE,{},clear=False):
+                self.assertTrue(cloud_sync.configure(args)['enabled'])
+                self.assertEqual(fetch.call_count,2)
+                save.assert_called_once_with(args['origin'],token)
+
+    def test_connection_preflight_redacts_and_rejects_invalid_data(self):
+        token=self.a['reader_token']
+        args={'origin':'https://relay.example.com','reader_token':token}
+        with patch.object(cloud_sync,'fetch_page') as fetch,patch.object(cloud_sync,'_save') as save:
+            self.assertFalse(cloud_sync.test_connection({**args,'reader_token':'secret-admin-value'})['ok'])
+            self.assertFalse(cloud_sync.test_connection({**args,'origin':'http://relay.example.com'})['ok'])
+            fetch.assert_not_called()
+            for code,expected in [(401,'recusada'),(403,'permissao'),(429,'Limite'),(503,'indisponivel')]:
+                fetch.side_effect=urllib.error.HTTPError('https://relay.example.com/'+token,code,token,None,None)
+                result=cloud_sync.test_connection(args)
+                self.assertFalse(result['ok'])
+                self.assertIn(expected,result['message'])
+                self.assertNotIn(token,json.dumps(result))
+                with self.assertRaises(ValueError):cloud_sync.configure(args)
+            fetch.side_effect=None
+            fetch.return_value={'tenant_id':'0'*32,'events':[{'seq':1,'event_id':'bad','platform':'chatgpt','office':{}}],'next_after':1}
+            self.assertFalse(cloud_sync.test_connection(args)['ok'])
+            save.assert_not_called()
+            self.assertEqual(server.snapshot()['projects'],[])
+
+    def test_preflight_local_route_requires_session_and_same_origin(self):
+        http=ThreadingHTTPServer(('127.0.0.1',0),abrir_janela.Handler)
+        http.token='local-session-secret'
+        thread=threading.Thread(target=http.serve_forever,daemon=True);thread.start()
+        try:
+            base=f'http://127.0.0.1:{http.server_port}'
+            body=json.dumps({'name':'cloud_test','arguments':{'origin':'https://relay.example.com','reader_token':self.a['reader_token']}}).encode()
+            def call(headers):
+                req=urllib.request.Request(base+'/api',headers={'Content-Type':'application/json',**headers},data=body)
+                try:
+                    with urllib.request.urlopen(req,timeout=3) as r:return r.status,json.load(r)
+                except urllib.error.HTTPError as e:return e.code,json.load(e)
+            with patch.object(cloud_sync,'fetch_page',return_value=self.store.read(self.a['tenant'],0,1)) as fetch:
+                self.assertEqual(call({})[0],403)
+                self.assertEqual(call({'Authorization':'Bearer '+http.token,'Origin':'https://evil.example'})[0],403)
+                fetch.assert_not_called()
+                code,result=call({'Authorization':'Bearer '+http.token,'Origin':base})
+                self.assertEqual(code,200)
+                self.assertTrue(result['structuredContent']['ok'])
+                self.assertNotIn(self.a['reader_token'],json.dumps(result))
+                fetch.assert_called_once()
+        finally:
+            http.shutdown();http.server_close();thread.join(timeout=3)
 
 if __name__=='__main__':unittest.main()
