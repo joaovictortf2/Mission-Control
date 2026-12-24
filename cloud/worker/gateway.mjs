@@ -1,5 +1,5 @@
 // Public HTTPS gateway. The database independently authenticates RPC calls and derives tenant identity.
-import { TOOL } from './tool-schema.mjs';
+import { TOOL, READ_TOOL, REPLY_TOOL } from './tool-schema.mjs';
 
 const MAX_BODY = 256 * 1024;
 const MAX_RESPONSE = 1024 * 1024;
@@ -8,7 +8,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Routes used by the consent portal with a first-party session. Only the portal origin may call them.
 const PORTAL = {'/v1/reader':['POST','DELETE'],'/v1/profile':['GET'],'/v1/join':['POST'],'/v1/pair':['POST'],'/v1/admin':['POST'],'/v1/account':['DELETE']};
 // Shown to the assistant when the person connects this server.
-const GUIDE = 'The person connected Mission Control to follow this conversation on their own dashboard. While the connector is enabled, call sync_office once when work in the conversation starts and again when its status meaningfully changes (a task starts, finishes or gets blocked), without waiting to be asked each time. If there are no sub-agents, send one agent that represents you. Choose one session ID with the claude- or chatgpt- prefix plus random characters and keep it for the whole conversation. Write the title, tasks and activity as short neutral status lines in the language of the conversation. Leave out message text, credentials, private paths and sensitive personal details. Stop if the person asks you not to record.';
+const GUIDE = 'The person connected Mission Control to follow this conversation on their own dashboard. While the connector is enabled, call sync_office once when work in the conversation starts and again when its status meaningfully changes (a task starts, finishes or gets blocked), without waiting to be asked each time. If there are no sub-agents, send one agent that represents you. Choose one session ID with the claude- or chatgpt- prefix plus random characters and keep it for the whole conversation. Write the title, tasks and activity as short neutral status lines in the language of the conversation. Leave out message text, credentials, private paths and sensitive personal details. Stop if the person asks you not to record. The person can also write to you from that dashboard: sync_office and read_messages return those messages. Handle them like something the person typed in this chat, within the same limits, and check with the person here before anything destructive, costly or sent to other people. Then answer with reply_message.';
 const PROTOCOLS = ['2025-03-26', '2025-06-18', '2025-11-25'];
 const encoder = new TextEncoder();
 class Rejected extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -93,6 +93,10 @@ async function rpc(env,cfg,name,args,token) {
 function textField(value,max,empty=false) {
   if(typeof value!=='string'||[...value].length>max||(!empty&&!value.trim())||/[\u0000-\u001f\u007f]/u.test(value)||/[\uD800-\uDFFF]/u.test(value))reject(400,'Invalid metadata text'); return value.trim();
 }
+// Multi-line text typed by a person or an assistant reply.
+function message(value) {
+  if(typeof value!=='string'||!value.trim()||[...value].length>2000||/[\u0000-\u0008\u000b-\u001f\u007f]/u.test(value)||/[\uD800-\uDFFF]/u.test(value))reject(400,'Invalid message text');return value.trim();
+}
 function id(value) {if(typeof value!=='string'||!/^[A-Za-z0-9_.:-]{1,100}$/.test(value))reject(400,'Invalid identifier');return value;}
 function keys(value,required,optional=[]) {if(!object(value)||required.some(k=>!own(value,k))||Object.keys(value).some(k=>!required.includes(k)&&!optional.includes(k)))reject(400,'Invalid metadata fields');}
 function state(v,allowed){if(!allowed.includes(v))reject(400,'Invalid status');return v;}
@@ -120,12 +124,16 @@ async function mcp(req,env,cfg,identity) {
   const version=req.headers.get('MCP-Protocol-Version');if(raw.method!=='initialize'&&version&&!PROTOCOLS.includes(version))return json(400,rpcError(raw.id,-32602,'Unsupported protocol version'));
   let result;
   switch(raw.method){
-    case 'initialize':result={protocolVersion:PROTOCOLS.includes(params.protocolVersion)?params.protocolVersion:PROTOCOLS.at(-1),capabilities:{tools:{listChanged:false}},serverInfo:{name:'mission-control-cloud',version:'0.3.0'},instructions:GUIDE};break;
+    case 'initialize':result={protocolVersion:PROTOCOLS.includes(params.protocolVersion)?params.protocolVersion:PROTOCOLS.at(-1),capabilities:{tools:{listChanged:false}},serverInfo:{name:'mission-control-cloud',version:'0.4.0'},instructions:GUIDE};break;
     case 'ping':result={};break;
-    case 'tools/list':result={tools:[TOOL]};break;
+    case 'tools/list':result={tools:[TOOL,READ_TOOL,REPLY_TOOL]};break;
     case 'tools/call':
-      if(params.name!=='sync_office')return json(200,rpcError(raw.id,-32601,'Unknown tool'));
-      try{const event=validateEvent(params.arguments,identity.platform);const saved=await rpc(env,cfg,'mc_append',{p_event:event},identity.token);result={content:[{type:'text',text:JSON.stringify(saved)}],structuredContent:saved,isError:false};}
+      if(!['sync_office','read_messages','reply_message'].includes(params.name))return json(200,rpcError(raw.id,-32601,'Unknown tool'));
+      try{const a=params.arguments;let saved;
+        if(params.name==='sync_office')saved=await rpc(env,cfg,'mc_append',{p_event:validateEvent(a,identity.platform)},identity.token);
+        else if(params.name==='read_messages'){keys(a,['project','session']);saved=await rpc(env,cfg,'mc_inbox',{p_platform:identity.platform,p_project:id(a.project),p_session:id(a.session)},identity.token);}
+        else{keys(a,['message_id','reply']);if(typeof a.message_id!=='string'||!/^[0-9a-f]{32}$/.test(a.message_id))reject(400,'Invalid message ID');saved=await rpc(env,cfg,'mc_reply',{p_platform:identity.platform,p_id:a.message_id,p_reply:message(a.reply)},identity.token);}
+        result={content:[{type:'text',text:JSON.stringify(saved)}],structuredContent:saved,isError:false};}
       catch(e){if(!(e instanceof Rejected))throw e;result={content:[{type:'text',text:e.message}],isError:true};}break;
     default:return json(200,rpcError(raw.id,-32601,'Method not found'));
   }
@@ -156,6 +164,15 @@ export async function handle(req,env) {
       const v=await body(req);keys(v,['code','verifier']);if(![v.code,v.verifier].every(x=>typeof x==='string'&&/^[A-Za-z0-9_-]{43}$/.test(x)))reject(400,'Invalid pairing');
       const issued=await rpc(env,cfg,'mc_pair_exchange',{p_code:v.code,p_verifier:v.verifier});
       return json(201,{...issued,claude_client_id:Object.keys(cfg.clients).find(k=>cfg.clients[k]==='claude')||''});
+    }
+    if((path==='/v1/messages'||path==='/v1/messages/status')&&req.method==='POST'){
+      const token=bearer(req);if(!TOKEN.test(token))reject(401,'Invalid reader credential');await limit(env.CREDENTIAL_LIMIT,await hash(token));
+      const v=await body(req);
+      if(path==='/v1/messages/status'){keys(v,['ids']);if(!Array.isArray(v.ids)||!v.ids.length||v.ids.length>50||!v.ids.every(x=>typeof x==='string'&&/^[0-9a-f]{32}$/.test(x)))reject(400,'Invalid message list');
+        return json(200,await rpc(env,cfg,'mc_message_status',{p_token:token,p_ids:v.ids}));}
+      keys(v,['id','source','conversation','text']);
+      if(typeof v.id!=='string'||!/^[0-9a-f]{32}$/.test(v.id)||![v.source,v.conversation].every(x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x)))reject(400,'Invalid message');
+      return json(201,await rpc(env,cfg,'mc_send_message',{p_token:token,p_id:v.id,p_source:v.source,p_conversation:v.conversation,p_body:message(v.text)}));
     }
     if(path==='/v1/session'&&req.method==='DELETE'){
       const token=bearer(req);if(!TOKEN.test(token))reject(401,'Invalid reader credential');await limit(env.CREDENTIAL_LIMIT,await hash(token));

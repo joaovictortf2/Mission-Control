@@ -100,6 +100,8 @@ A pasta gerada contém o gateway, o portal em `/oauth/consent/`, os cabeçalhos 
 
 Depois da primeira migração, crie o seu usuário e execute `supabase/migrations/20261224000200_accounts_and_pairing.sql` uma única vez. O usuário mais antigo do projeto vira o responsável; confira o resultado antes de continuar. Ative o provedor **Google** no Supabase, com um cliente OAuth do tipo aplicativo web seu, e inclua `"loginProviders": ["google"]` em `config.local.json`. Não solicite escopos além de `openid`, e-mail e perfil.
 
+Execute também `supabase/migrations/20261224000300_messages.sql` uma vez para habilitar as mensagens do painel para as conversas.
+
 Entrar com Google não dá acesso por si só: a pessoa precisa de um convite, criado na página da conta do responsável (até 10 usos, 7 dias). O limite é de 20 contas, 2.000 registros, 30 dias e 20 MB por conta. O registro mais recente é preservado. Quem administra o Supabase consegue ler os dados das pessoas convidadas e deve avisá-las.
 
 O botão **Entrar** do aplicativo usa o endereço em `CLOUD_ORIGIN` (`src/branding.py`). O retorno acontece em `127.0.0.1`, com código de uso único, válido por 2 minutos e ligado ao pedido feito naquele aplicativo. Altere `CLOUD_ORIGIN` ao distribuir a sua própria versão, ou use a aba **Nuvem própria**.
