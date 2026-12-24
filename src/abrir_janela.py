@@ -182,6 +182,9 @@ def load_state():
 def serve(resume=False):
     if branding.MSI_MANAGED and resume:raise ValueError('A retomada do atualizador legado nao e permitida no MSI.')
     branding.ensure_data_directory()
+    if branding.MSI_MANAGED:
+        from legacy_migration import offer_needed
+        if offer_needed(os.environ['LOCALAPPDATA'],DATA_ROOT):raise ValueError('Confirme a migracao antes de iniciar a central.')
     if not resume and load_state():return
     if not branding.PREVIEW and sys.platform=='win32' and updater.installed(ROOT) and branding.ICO.is_file():
         # Refresh only existing shortcuts targeting this installation, including after an update.
@@ -250,6 +253,9 @@ def open_browser_app(url):
 
 def launch(automatic=False):
     branding.ensure_data_directory()
+    if branding.MSI_MANAGED:
+        from legacy_migration import ask_first_launch
+        if not ask_first_launch(os.environ['LOCALAPPDATA'],DATA_ROOT):return
     state=load_state()
     if not branding.MSI_MANAGED and not state and (ROOT/updater.MARKER).exists():
         for _ in range(100):

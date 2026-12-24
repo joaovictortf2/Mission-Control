@@ -6,7 +6,7 @@ O incidente do Defender na tentativa de baixar a prévia 2.0.0 continua em inves
 ## Arquitetura planejada
 
 - Instalador Windows Installer nativo, com interface padrão WiX, ícone, atalhos por usuário, entrada em Aplicativos instalados e atualização MSI com rollback. `installers/msi/MissionControl.wxs` é um **rascunho declarativo**, não um pacote compilado.
-- Separar os arquivos gerenciados pelo MSI (`%LOCALAPPDATA%\MissionControl\App`) dos projetos, SQLite, preferências e credenciais (`%LOCALAPPDATA%\MissionControl\Data`). O caminho dos dados e a proteção do atualizador legado já foram implementados no código-fonte do futuro runtime standalone; a migração de dados existentes com autorização e backup ainda está pendente.
+- Separar os arquivos gerenciados pelo MSI (`%LOCALAPPDATA%\MissionControl\App`) dos projetos, SQLite, preferências e credenciais (`%LOCALAPPDATA%\MissionControl\Data`). O caminho dos dados, a proteção do atualizador legado e a migração explícita do banco estável com backup já foram implementados no código-fonte do futuro runtime standalone, com testes sintéticos. A homologação ponta a ponta no aplicativo empacotado ainda está pendente.
 - Nenhum BAT autoextrator, custom action executável, instalação automática de dependências, alteração de política de scripts, execução como administrador, hooks ou ativação automática da integração no MSI. A integração, quando autorizada, será configurada no próprio aplicativo.
 - O modelo de distribuição prevê um executável standalone auditado, com dependências identificadas e licenciadas. Esse executável ainda não existe; o código do aplicativo não foi reempacotado durante a investigação.
 - A versão estável e seu atualizador não são modificados neste trabalho. A migração futura deve impedir que o atualizador legado sobrescreva a instalação MSI.
@@ -34,6 +34,15 @@ Os dois testes de código (`python -m unittest discover -s tests -p test_msi_fix
 `installers/msi/demo.html` é uma demonstração offline e interativa do fluxo planejado: boas-vindas, locais, revisão, progresso simulado, conclusão e dashboard de exemplo. Não executa comandos, não acessa a rede e não instala o aplicativo. A aparência do instalador WiX real ainda necessita de implementação e validação visual; a demonstração não é uma imagem de um MSI compilado.
 
 Testes adicionais: 4 testes de caminhos e bloqueio do atualizador, 3 de identidade visual, 11 do atualizador legado e 5 do servidor passaram. O fluxo da demonstração e as verificações JS da nuvem/atualizador passaram. Dois dos oito testes de protocolo de nuvem foram interrompidos pelo ambiente com WinError 10053 durante conexões loopback; não foram contabilizados como aprovados. A instalação completa continua sem validação. A amostra foi encaminhada ao usuário para submissão à Microsoft, mas não há parecer oficial registrado neste documento.
+
+## Migração da instalação BAT existente
+
+O módulo `src/legacy_migration.py` identifica somente a base estável `MissionControlClaude/mission-control.sqlite3` no perfil atual. No primeiro lançamento da futura aplicação MSI, antes de abrir o serviço e o banco novo, a interface pedirá uma escolha explícita: migrar, iniciar sem importar ou cancelar. A biblioteca Tkinter e o módulo de migração precisam estar incluídos no futuro aplicativo standalone.
+
+- A origem deve estar fechada; um marcador de serviço legado remanescente bloqueia o procedimento. A migração usa backup SQLite em modo somente leitura, incluindo registros WAL já confirmados, verifica integridade/esquema e preserva o original.
+- Cria uma cópia independente `legacy-migration-backup.sqlite3` e publica o banco novo sem substituir arquivos existentes, inclusive em caso de concorrência. Se já houver dados no destino, não faz mesclagem automática. O backup contém dados pessoais; permanece no perfil do usuário, nunca é enviado à nuvem.
+- O histórico é preservado, mas execuções antigas em andamento são bloqueadas na cópia migrada até nova autorização, e turnos em execução passam a estado desconhecido. O backup retém o estado original. Credenciais, hooks, perfil de navegador, preferências de inicialização, arquivos executáveis e banco da prévia experimental não são copiados. Reconectar as plataformas é obrigatório.
+- Os 10 testes de migração em bancos sintéticos passaram no Windows, incluindo autorização, integridade, WAL, recusa de destino existente, concorrência, instalação antiga em uso, recusa de banco inválido, backup independente e prevenção de reenvio. Os 4 testes de caminho e 5 do servidor também passaram após esta alteração. Não houve transferência de dados reais, instalação MSI nem teste da caixa de diálogo em aplicativo empacotado.
 
 ## Portões obrigatórios antes de publicar uma versão MSI
 
